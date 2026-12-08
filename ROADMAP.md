@@ -72,5 +72,8 @@
 - [x] Web Audio Alert Tone Synthesis & Volume Governance (v1.0.2).
 - [x] Intermittent Delta Sync Deep Story Ingestion & Pre-Caching (v1.0.3).
 - [x] Orchestrated Autopilot Ingestion Pipeline & Execution Auditing (v1.0.4).
+- [x] QA Audit Hardening: WebSocket runtime dependency fix, true-PWA icons, single-source versioning, lint-blocker cleanup, and repeatable API + Edge CDP audit harnesses (v1.0.5).
+- [ ] Async pipeline job model (background ingestion with polling/WebSocket completion) to replace the synchronous ~138s `POST /api/sync/pipeline`.
+- [ ] Source registry health intelligence: auto-quarantine chronically unreachable feeds, RSS/Atom format validation at subscription time, HN JSON-API native adapter.
 - [x] Data flow architecture specification and multi-source pipeline design.
 - [x] Deep architectural component specifications (Ingestion, Enrichment Pipeline, Consolidated Presentation Layer).

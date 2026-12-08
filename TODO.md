@@ -1,6 +1,10 @@
 # Granular TODO & Immediate Engineering Backlog
 
 ## High Priority
+- [ ] **P1: `POST /api/sync/pipeline` latency (~138s)**: synchronous multi-source fetch + health probe serially over 10 sources blows past client fetch timeouts (90s observed). Move to background job + polling, or parallelize per-source fetches with per-source timeouts (`backend/main.py` `run_pipeline_stallest()` path). Frontend autopilot interval (60s) can currently overlap requests.
+- [ ] **P1: durable annotation write swallowed at `frontend/src/app/page.tsx` ~L745**: `catch` covers both the localStorage mirror and the IndexedDB `saveBookmarkAnnotationToIndexedDB` await; a failed durable write looks like success. Split mirror (best-effort) from durable write (surface failure to user).
+- [ ] **P1: autopilot toggle state desync at `frontend/src/app/page.tsx` ~L1538**: if the settings POST fails the UI still reports "enabled". Surface the failure and revert the toggle.
+- [ ] **Feed source rot (7/10 unreachable)**: `rss.msn.com` DNS fails, HN source URL `https://hacker-news.firebaseio.com/v0` is a JSON API hit by the RSS parser (syntax error). Fix URLs or replace with `https://hnrss.org/frontpage`; consider per-source health-based auto-disable.
 - [x] Unify SQLite fallback in `backend/database.py`.
 - [x] Implement `/api/system/status`, `/api/sources`, `/api/sentiment/pulse`, `/api/actions/sync`, and `/api/system/shutdown`.
 - [x] Create multi-source RSS/JSON ingestion pipeline and unsupervised Jaccard clustering.

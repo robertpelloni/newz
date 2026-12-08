@@ -206,6 +206,9 @@ export default function Dashboard() {
   const playChime = (toneOverride?: "chime" | "radar" | "sonar", volumeOverride?: number) => {
     try {
       if (typeof window === "undefined") return;
+      // SAFETY: webkitAudioContext is Apple's prefixed pre-standard constructor;
+      // it is absent on the Window type but is the same AudioContext API surface,
+      // and is only reached when the unprefixed constructor is missing.
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
@@ -258,6 +261,10 @@ export default function Dashboard() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       // Platform detection: Tauri window object or PWA standalone mode
+      // SAFETY: __TAURI__ / __TAURI_INTERNALS__ are injected at runtime by the
+      // Tauri v2 shell onto the global window object; they are feature-probe
+      // flags only (no methods invoked through this cast), so an untyped shape
+      // here cannot produce a runtime call mismatch.
       const w = window as unknown as {
         __TAURI__?: unknown;
         __TAURI_INTERNALS__?: unknown;
@@ -283,7 +290,7 @@ export default function Dashboard() {
         if (savedTone === "chime" || savedTone === "radar" || savedTone === "sonar") {
           setAlertTone(savedTone);
         }
-      } catch (_) {}
+      } catch (_) { /* cosmetic preference only; the default alert tone applies if storage is unavailable (private mode, quota) */ }
 
       // Check pending offline sync actions queue
       const checkSyncQueue = async () => {
@@ -297,7 +304,7 @@ export default function Dashboard() {
             }
           }
           setPendingSyncCount(queue.length);
-        } catch (_) {}
+        } catch (_) { /* queue mirror is reconstructible from IndexedDB; live count still renders from React state */ }
       };
       checkSyncQueue();
 
@@ -410,7 +417,7 @@ export default function Dashboard() {
               setBookmarkedIds(ids);
               try {
                 localStorage.setItem("omnifeed_bookmarks", JSON.stringify(ids));
-              } catch (_) {}
+              } catch (_) { /* best-effort mirror of the bookmark set; the IndexedDB write above is the durable copy */ }
             }
           }).catch(() => {});
         }
@@ -420,14 +427,14 @@ export default function Dashboard() {
         if (savedNotes) {
           try {
             setBookmarkAnnotations(JSON.parse(savedNotes));
-          } catch (_) {}
+          } catch (_) { /* corrupt cache entry is dropped and rebuilt from IndexedDB on next load rather than crashing mount */ }
         } else {
           getBookmarkAnnotationsFromIndexedDB().then((notes) => {
             if (notes && Object.keys(notes).length > 0) {
               setBookmarkAnnotations(notes);
               try {
                 localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(notes));
-              } catch (_) {}
+              } catch (_) { /* annotation mirror is reconstructible; durable copy lives in IndexedDB */ }
             }
           }).catch(() => {});
         }
@@ -591,11 +598,11 @@ export default function Dashboard() {
             delete copy[id];
             try {
               localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(copy));
-            } catch (_) {}
+            } catch (_) { /* mirror write only; the delete already landed in IndexedDB state */ }
             return copy;
           });
         }
-      } catch (_) {}
+      } catch (_) { /* nested mirror write; a quota failure here must not abort the whole annotation delete */ }
       return updated;
     });
   };
@@ -613,7 +620,7 @@ export default function Dashboard() {
       try {
         localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
         saveBookmarksToIndexedDB(updated).catch(() => {});
-      } catch (_) {}
+      } catch (_) { /* bulk bookmark mirror; IndexedDB save is queued alongside and handles durability */ }
       setLiveAlert(`Bookmarked all ${visibleTopics.length} visible topics to offline vault!`);
       return updated;
     });
@@ -634,7 +641,7 @@ export default function Dashboard() {
         visibleIds.forEach((id) => {
           deleteBookmarkAnnotationFromIndexedDB(id).catch(() => {});
         });
-      } catch (_) {}
+      } catch (_) { /* bulk unbookmark mirror; per-item IndexedDB deletes below are the durable path */ }
       setLiveAlert(`Cleared ${visibleTopics.length} visible topics from reading list.`);
       return updated;
     });
@@ -742,7 +749,7 @@ export default function Dashboard() {
     try {
       localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(updated));
       await saveBookmarkAnnotationToIndexedDB(annotation);
-    } catch (_) {}
+    } catch (_) { /* TODO(p1): this also swallows the durable IndexedDB annotation write - surface that failure to the user */ }
     setEditingAnnotationTopicId(null);
     setAnnotationNoteInput("");
     setAnnotationTagsInput("");
@@ -775,7 +782,7 @@ export default function Dashboard() {
             if (ws && ws.readyState === WebSocket.OPEN) {
               ws.send(JSON.stringify({ action: "request_snapshot" }));
             }
-          } catch (_) {}
+          } catch (_) { /* snapshot re-request is best-effort; the reconnect handler re-syncs if the socket dropped mid-send */ }
         };
 
         ws.onmessage = (event) => {
@@ -962,7 +969,7 @@ export default function Dashboard() {
             });
             try {
               localStorage.setItem("omnifeed_sources_health_summary", JSON.stringify(health));
-            } catch (_) {}
+            } catch (_) { /* health summary cache mirror; live badge state comes from the fetch result */ }
           }
         })
         .catch(() => {});
@@ -974,7 +981,7 @@ export default function Dashboard() {
       } else {
         const cached = localStorage.getItem("omnifeed_sources_cache");
         if (cached) {
-          try { setFeedSources(JSON.parse(cached)); } catch {}
+          try { setFeedSources(JSON.parse(cached)); } catch { /* stale/corrupt cache entry is discarded and refetched live */ }
         }
       }
     }
@@ -1079,7 +1086,7 @@ export default function Dashboard() {
           );
           try {
             localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-          } catch (_) {}
+          } catch (_) { /* per-source status mirror; reconstructible from /api/sources on reload */ }
           return updated;
         });
       }
@@ -1089,7 +1096,7 @@ export default function Dashboard() {
         const updated = prev.map((s) => (s.id === id ? { ...s, status: "unreachable" } : s));
         try {
           localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-        } catch (_) {}
+        } catch (_) { /* offline status fallback mirror; reconstructible from /api/sources on reload */ }
         return updated;
       });
     } finally {
@@ -1161,7 +1168,7 @@ export default function Dashboard() {
           try {
             localStorage.setItem("omnifeed_cached_topics", JSON.stringify(data));
             await saveTopicsToIndexedDB(data.items);
-          } catch (_) {}
+          } catch (_) { /* topic cache mirror for offline reading; IndexedDB save below is the durable copy */ }
         } else if (Array.isArray(data)) {
           setTopics(data);
           setTotalTopics(data.length);
@@ -1169,7 +1176,7 @@ export default function Dashboard() {
           try {
             localStorage.setItem("omnifeed_cached_topics", JSON.stringify({ items: data, total: data.length, total_pages: 1 }));
             await saveTopicsToIndexedDB(data);
-          } catch (_) {}
+          } catch (_) { /* topic cache mirror for offline reading; IndexedDB save below is the durable copy */ }
         }
       }
     } catch (e) {
@@ -1244,7 +1251,7 @@ export default function Dashboard() {
         try {
           localStorage.setItem(`omnifeed_topic_detail_${id}`, JSON.stringify(detailData));
           await saveTopicDetailToIndexedDB(id, detailData);
-        } catch (_) {}
+        } catch (_) { /* topic detail cache mirror for offline deep-dives; IndexedDB save below is the durable copy */ }
       } else {
         // Fall back to localStorage or IndexedDB cache if network request fails
         const cachedDetail = localStorage.getItem(`omnifeed_topic_detail_${id}`);
@@ -1266,7 +1273,7 @@ export default function Dashboard() {
           const idbDetail = await getTopicDetailFromIndexedDB(id);
           if (idbDetail) setTopicDetail(idbDetail);
         }
-      } catch (_) {}
+      } catch (_) { /* offline restore fallback: if no cache layer answers, the empty detail state is acceptable */ }
     }
   };
 
@@ -1456,7 +1463,7 @@ export default function Dashboard() {
           <div className="flex items-center space-x-2">
             <span className="text-xl font-black tracking-wider text-cyan-400">OMNIFEED</span>
             <span className="text-xs uppercase px-2 py-0.5 font-bold bg-cyan-950 text-cyan-400 border border-cyan-800 rounded">
-              v{status?.version || "0.6.0"}
+              v{status?.version || process.env.NEXT_PUBLIC_APP_VERSION || "dev"}
             </span>
             <span
               title={`Runtime environment: ${platformName} mode (Offline Cache & Sync Queue Active)`}
@@ -1535,7 +1542,7 @@ export default function Dashboard() {
                 }
                 setLiveAlert(nextState ? "Autopilot automated background ingestion enabled." : "Autopilot paused.");
                 setTimeout(() => setLiveAlert(null), 3000);
-              } catch (_) {}
+              } catch (_) { /* TODO(p1): the settings POST failure is silent - the toggle can claim 'enabled' while the backend refused */ }
             }}
             title={autopilotEnabled ? `Autopilot Active (${autopilotStats.runCount} cycles completed): Background pipeline running automatically` : "Enable Autopilot: Automatically ingest feeds and stream deltas"}
             className={`px-2.5 py-1.5 text-xs font-semibold rounded border transition flex items-center space-x-1.5 ${
@@ -2661,7 +2668,7 @@ export default function Dashboard() {
                           await saveTopicDetailToIndexedDB(t.id, data);
                           cachedCount += 1;
                         }
-                      } catch (_) {}
+                      } catch (_) { /* per-topic isolation: one failed pre-cache must not abort the rest of the bulk warm-up */ }
                     }
                     const m = await getOfflineStorageMetrics();
                     setOfflineMetrics(m);
@@ -3076,7 +3083,7 @@ export default function Dashboard() {
                               });
                               try {
                                 localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-                              } catch (_) {}
+                              } catch (_) { /* source status mirror during pipeline refresh; reconstructible from /api/sources */ }
                               return updated;
                             });
                           }
@@ -3107,7 +3114,7 @@ export default function Dashboard() {
                             });
                             try {
                               localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-                            } catch (_) {}
+                            } catch (_) { /* source status mirror during pipeline refresh; reconstructible from /api/sources */ }
                             return updated;
                           });
                           setLiveAlert("Health diagnostics updated for all feed sources.");

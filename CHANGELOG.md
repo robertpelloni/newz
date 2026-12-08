@@ -2,6 +2,20 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.5] - 2026-12-08
+### Fixed
+- **Live feed WebSocket dead on fresh installs (P1)**: `backend/requirements.txt` shipped no ASGI WebSocket library, so uvicorn rejected every `ws://host/api/ws/feed` upgrade with 404 (surfaced by the 2026-12-08 CDP audit as `WebSocket connection to 'ws://localhost:8000/api/ws/feed' failed`). Added `websockets` to `backend/requirements.txt` and verified the socket now opens and streams the `connected` telemetry frame.
+- **PWA icons were ICO files with .png names (P2)**: `frontend/public/icon-192.png` and `icon-512.png` were Windows icon resources (48x48/32x32 frames) while `manifest.json` declared 192x192/512x512 PNGs, triggering Chrome's `Resource size is not correct` manifest warning. Re-rendered both to true PNGs at the declared dimensions (originals preserved as `*.ico-backup`).
+- **Version drift in dashboard badge (P2)**: the header badge fell back to hardcoded `0.6.0` while `VERSION.md` said 1.0.4. `frontend/next.config.ts` now reads `VERSION.md` at build time and exposes `NEXT_PUBLIC_APP_VERSION`, making `VERSION.md` the true single source for the UI badge.
+- **23 empty catch blocks annotated (lint blockers)**: all silent `catch (_) {}` swallows in `frontend/src/app/page.tsx` now carry per-site `/* why this is safe */` rationale (offline cache mirrors are reconstructible from IndexedDB/backend). Two genuinely risky swallows are flagged with TODO(p1) markers in code and in `TODO.md` (durable annotation write at ~L745; autopilot toggle state desync at ~L1538).
+- **Two `as unknown as T` casts documented (lint blockers)**: added `SAFETY:` invariant comments for the `webkitAudioContext` and Tauri `window` feature-probe casts in `frontend/src/app/page.tsx`.
+### Added
+- **Repeatable QA audit harness**: `scripts/qa_api_sweep.py` (non-destructive full-route API sweep with `[QA-AUDIT-TEST]` labels and guaranteed cleanup; never calls `/api/system/shutdown`) and `scripts/qa_cdp_audit.py` (Edge CDP :9222 audit: Runtime/Log/Network/Page listeners attached before navigation, render checks, control inventory, destructive-control blacklist). Both documented in `DEPLOY.md`.
+- **Merged `origin/dependabot/npm_and_yarn/frontend/npm_and_yarn-c9a801986b`** (Protocol #282): `next` 15.5.28 -> 15.5.29, `postcss` 8.5.32 -> 8.5.33. Production build re-verified clean.
+### Known Issues (tracked in TODO.md)
+- `POST /api/sync/pipeline` completes but takes ~138s wall time on a 10-source config (sequential fetch + health probe), which exceeds typical client fetch timeouts (observed at 90s). Needs async job model or per-source parallelism.
+- Feed health: 7 of 10 default sources unreachable (DNS/URL rot: `rss.msn.com` no longer resolves, HN feed URL points at a non-RSS JSON endpoint).
+
 ## [1.0.4] - 2026-11-08
 ### Added
 - **Orchestrated Autopilot Ingestion Pipeline Endpoint**:

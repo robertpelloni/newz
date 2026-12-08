@@ -1,0 +1,122 @@
+{
+  "target": "http://localhost:3000/",
+  "tab_id": "4DB97DA40E1EFA351214751C82214BD0",
+  "render": {
+    "title": "Omnifeed - Cross-Source Intelligence Hub",
+    "buttons": 20,
+    "inputs": 2,
+    "modals": 0,
+    "bodyChars": 500,
+    "imgBroken": 0,
+    "text": "OMNIFEED\nV0.6.0\n\u25cf\nWEB\nAggregated Cross-Source Intelligence Engine\nPolling\n\ud83d\udd04 Delta\n\u26a1 Autopilot\n\ud83d\udd15 Audio\n\u2699\n\ud83d\udce1 Feeds\n\ud83d\udcbe Cache\n\ud83c\udf19 OLED\n\ud83d\udce5 Export\n\u25bc\n\ud83c\udf0a Stream Firehose\n\u26a1 Sync Ingestion\n\u2328\ufe0f\nKeys\nQuit Server\nTotal Articles\n\u24d8\n0\nActive Topics\n\u24d8\n0\nDiscussions\n\u24d8\n0\nOverall Sentiment\n\u24d8\n0%\nSort: \ud83d\udd52 Recent\nSort: \ud83d\udcc8 Most Active\nSort: \ud83d\udd25 Controversy\nSort: \u26a1 Polarity\n\u2605 Bookmarks\n0\nAll\nGeneral\nTechnology\nBusiness\nPolitics\nScience\nEntertainment\nDynamic Clustered Topics\n0 total\nLoading clustered intelligence feeds..."
+  },
+  "controls_total": 20,
+  "controls_clicked": [
+    {
+      "label": "\ud83d\udd04 Delta",
+      "result": "clicked"
+    },
+    {
+      "label": "\u26a1 Autopilot",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83d\udd15 Audio",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2699",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83d\udce1 Feeds",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83d\udcbe Cache",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83c\udf19 OLED",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83d\udce5 Export\n\u25bc",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83c\udf0a Stream Firehose",
+      "result": "clicked"
+    },
+    {
+      "label": "\u26a1 Sync Ingestion",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2328\ufe0f\nKeys",
+      "result": "clicked"
+    },
+    {
+      "label": "Quit Server",
+      "result": null
+    },
+    {
+      "label": "\u2605 Bookmarks\n0",
+      "result": null
+    },
+    {
+      "label": "All",
+      "result": null
+    },
+    {
+      "label": "General",
+      "result": null
+    },
+    {
+      "label": "Technology",
+      "result": null
+    },
+    {
+      "label": "Business",
+      "result": null
+    },
+    {
+      "label": "Politics",
+      "result": null
+    },
+    {
+      "label": "Science",
+      "result": null
+    },
+    {
+      "label": "Entertainment",
+      "result": null
+    }
+  ],
+  "skipped_destructive": [],
+  "input_tests": null,
+  "console": [],
+  "log": [
+    {
+      "level": "error",
+      "text": "WebSocket connection to 'ws://localhost:8000/api/ws/feed' failed: ",
+      "source": "network"
+    },
+    {
+      "level": "warning",
+      "text": "Error while trying to use the following icon from the Manifest: http://localhost:3000/icon-192.png (Resource size is not correct - typo in the Manifest?)",
+      "source": "other"
+    },
+    {
+      "level": "error",
+      "text": "WebSocket connection to 'ws://localhost:8000/api/ws/feed' failed: ",
+      "source": "network"
+    }
+  ],
+  "network_failures": [],
+  "page_events": [
+    "Page.domContentEventFired",
+    "Page.frameNavigated",
+    "Page.loadEventFired"
+  ]
+}

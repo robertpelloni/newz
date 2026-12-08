@@ -13,6 +13,10 @@ Latest, highly detailed deployment and environment setup instructions.
    pip install -r requirements.txt
    uvicorn main:app --reload
    ```
+   Note: `requirements.txt` includes `websockets` — it is a RUNTIME dependency
+   (uvicorn only serves `/api/ws/feed` when a WS library is importable at
+   startup). Upgrading from <= v1.0.4: reinstall requirements and restart
+   uvicorn or the live feed socket will 404.
 4. For the worker:
    ```bash
    cd worker
@@ -54,3 +58,21 @@ npm run tauri:build # For release binaries
 - **Background Sync & Offline Queue:** Ingestion sync requests triggered while disconnected are queued into `omnifeed_sync_queue`. The application registers a Service Worker Background Sync event (`sync-omnifeed-queue`) which triggers automated queue replay when network connectivity is re-established, backed by window `online` listeners for browsers lacking the SyncManager API.
 - **Service Worker Messaging:** The service worker coordinates state updates via `TRIGGER_QUEUE_REPLAY` and `BACKGROUND_SYNC_COMPLETED` messages, prompting automatic dashboard refresh without user intervention.
 - **Platform Detection:** The dashboard identifies whether it is running as a Tauri desktop shell (`window.__TAURI__`), an installed PWA (`display-mode: standalone`), or standard web browser.
+
+## QA Audit Harness (run before every release)
+
+1. **API sweep** — exercises all 25 backend routes non-destructively. Test artifacts are
+   labeled `[QA-AUDIT-TEST]` and cleaned up automatically; `/api/system/shutdown` is
+   never called. Requires the backend running on `127.0.0.1:8000`:
+   ```bash
+   .venv/Scripts/python.exe scripts/qa_api_sweep.py
+   ```
+2. **Edge CDP audit** — attaches Runtime/Log/Network/Page listeners to a fresh tab on
+   the running Microsoft Edge (CDP port 9222) BEFORE navigation, then sweeps render
+   state and interactive controls (destructive controls are listed, never clicked).
+   Report lands in `logs/cdp_audit_report.json`:
+   ```bash
+   .venv/Scripts/python.exe scripts/qa_cdp_audit.py [url]
+   ```
+   Note: the button sweep triggers real Autopilot/Delta pipeline runs (~138s each on
+   a 10-source config) — budget accordingly.

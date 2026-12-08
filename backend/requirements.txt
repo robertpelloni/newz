@@ -1,5 +1,10 @@
 fastapi
 uvicorn
+# websockets is required at RUNTIME, not just for tests: uvicorn only
+# registers ASGI WebSocket support when a WS library is importable at process
+# start. Without it /api/ws/feed upgrades are rejected (caught in 2026-12-08 QA
+# audit: browser saw "WebSocket connection ... failed", server answered 404).
+websockets
 sqlalchemy
 psycopg2-binary
 psycopg
