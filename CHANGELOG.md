@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.13] - 2026-12-08
+
+### Fixed
+
+- **Export builds no longer clobber the server build** (4th and final cause of the recurring blank-dashboard symptom): `next build` writes `.next` in BOTH server and export modes, so `build:tauri-web` silently replaced the artifacts the running `next start` serves — the HTML then referenced deleted chunks (400 on `page-*.js`, no hydration, stale version badge). `next.config.ts` splits `distDir` by mode (`.next-tauri` for the Tauri export), so the two builds can no longer collide; verified the server `BUILD_ID` survives a full export build.
+- **Stale-server detection rule encoded**: a restart can silently fail (the old listener survives); the definitive check is comparing the page chunk hash in served HTML against `.next/static/chunks/app/page-*.js` on disk. This cycle's blank page was only diagnosed because that comparison showed `fdd51d01` (served) vs `f81bd74c` (disk).
+
+### Verified
+
+- Interactive API sweep: 19 calls across 25 routes, 0 non-2xx against live v1.0.12 (registry 8 sources intact; create/delete pair self-cleans).
+- Headless render after clean restart: 268 articles, 9 topic cards, zero 4xx/5xx, badge matching VERSION.md.
+
 ## [1.0.12] - 2026-12-08
 
 ### Fixed

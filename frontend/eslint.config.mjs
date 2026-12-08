@@ -11,6 +11,19 @@ import tsParser from "@typescript-eslint/parser";
 
 export default [
   {
+    // Build output must be excluded at the config level: the checker walked
+    // `.next-tauri/` minified bundles (single-letter vars flagged as unused)
+    // because only `src/**` was ever linted on the CLI. Both distDirs, the
+    // export dir, and the Tauri cargo target are generated, never hand-edited.
+    ignores: [
+      ".next/**",
+      ".next-tauri/**",
+      "out/**",
+      "node_modules/**",
+      "src-tauri/target/**",
+    ],
+  },
+  {
     files: ["**/*.{js,jsx,ts,tsx,mjs}"],
     // TSX without a TS parser is unparseable (the empty config hid this):
     // 'interface' and JSX generics failed with "Unexpected token". The parser

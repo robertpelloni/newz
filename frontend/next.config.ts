@@ -21,6 +21,15 @@ const nextConfig: NextConfig = {
   },
 };
 
+// Export builds must not clobber the server build: `next build` writes
+// .next in BOTH modes, so the Tauri export silently replaced the server
+// artifacts the running `next start` serves -> HTML referenced deleted
+// chunks (400 on page-*.js, blank page, stale version badge). Splitting
+// distDir by mode keeps each build in its own directory.
+if (process.env.OMNIFEED_TAURI === "1") {
+  nextConfig.distDir = ".next-tauri";
+}
+
 // Desktop shell (Tauri) loads the UI from disk, so it needs a fully static
 // export (`next build` -> `out/`, which src-tauri/tauri.conf.json points
 // frontendDist at). The web deployment keeps the server build + `next
