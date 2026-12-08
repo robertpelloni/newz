@@ -149,13 +149,13 @@
       "id": "13",
       "subject": "Verify + release v1.0.7",
       "description": "Full backend tests, frontend build + lint, live verification of overlap guard and cycle timing, VERSION.md 1.0.7 + docs sync, commit + push.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Verifying and releasing v1.0.7",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796706474492,
-      "updatedAt": 1796709747388
+      "updatedAt": 1796710097021
     }
   ]
 }

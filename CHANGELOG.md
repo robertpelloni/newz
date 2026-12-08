@@ -2,6 +2,15 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.8] - 2026-12-08
+### Fixed
+- **Stale frontend server served a mismatched build** (the real cause of the "0 topics" blank page): `next start` caches its build manifest at boot, so rebuilding `.next` under a running server makes its HTML reference deleted chunks (HTTP 400 on `page-*.js`) and React never hydrates. Diagnosed via a headless-render probe; restarted on the fresh build (9 topics render). Failure mode recorded in HANDOFF.md/MEMORY.md: **always restart `next start` after a rebuild.**
+- `scripts/test_offline_data_access.py` harness, three bugs surfaced by running it: topic cards read immediately after `domcontentloaded` raced the async fetch (and a live WS stream means `networkidle` never settles) -> waits on the card selector; IndexedDB `sources_store` read once before the async mirror write landed -> polls now (this flake had masked real coverage); emoji status labels crashed on Windows cp1252 consoles -> stdout forced to UTF-8 via a typed-safe `getattr` guard.
+
+### Verified
+- Offline suite **9/9 green end-to-end**: PWA cache, IndexedDB vault, bookmarks + annotations, deep-dive pre-cache, offline banner + cached badges, offline search, sync-queue accumulation & replay modal, vault import restore.
+- Backend pytest 33/33; overlap-guard coalescing contract intact.
+
 ## [1.0.7] - 2026-12-08
 ### Added
 - **Pipeline fetch parallelism**: `run_pipeline_standalone()` now fetches all sources concurrently (ThreadPoolExecutor, per-source 10s timeout) while persistence stays serial and order-stable (Jaccard clustering mutates shared topic rows). Live cycle wall time **138s -> 44s**. Feed `pubDate` is now honored (RFC822 + ISO-8601 fallbacks) instead of being parsed and discarded - articles previously all carried ingestion timestamps, flattening narrative timeline ordering.

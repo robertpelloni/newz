@@ -1,5 +1,21 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (v1.0.8 - Offline Suite Green + Stale-Build Diagnosis)
+Fourth cycle; the "0 topics blank page" turned out to be **operational, not
+product**: `next start` caches its build manifest at boot, so rebuilding
+`.next` under the running server makes its HTML reference deleted chunks
+(HTTP 400 on the old `page-*.js` hash) and React never hydrates. The stale
+`V1.0.5` badge was the tell. **Rule: always restart `next start` after any
+rebuild.**
+
+`scripts/test_offline_data_access.py` had three harness bugs (now fixed):
+topic-card read racing the async fetch (open WS means `networkidle` never
+settles - wait on the selector instead); a one-shot IndexedDB `sources_store`
+read racing the async mirror write (poll instead - this flake had masked
+real coverage); emoji labels crashing on cp1252 consoles (force UTF-8 stdout
+via a `getattr` guard - `sys.stdout.reconfigure` is not on the TextIO type).
+Result: **9/9 offline stages green end-to-end** for the first time.
+
 ## Session Summary (v1.0.7 - Pipeline Parallelism, Overlap Guard, Real Lint)
 Third autonomous cycle; shipped the v1.0.6 TODO P2s:
 

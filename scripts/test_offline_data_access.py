@@ -3,6 +3,14 @@ import sys
 import time
 from playwright.sync_api import sync_playwright
 
+# Windows consoles default to cp1252, which cannot print the emoji status
+# labels this suite reports with; force UTF-8 so the report renders anywhere.
+# getattr() keeps this safe on streams whose type (or runtime impl) lacks
+# reconfigure, e.g. a redirected stdout wrapper.
+_reconfigure = getattr(sys.stdout, "reconfigure", None)
+if _reconfigure is not None:
+    _reconfigure(encoding="utf-8")
+
 def test_offline_caching_and_sync():
     print("[1/9] Launching headless browser to test PWA, IndexedDB, offline filtering, bookmarks, pre-caching, and sync queue...")
     with sync_playwright() as p:
@@ -19,7 +27,10 @@ def test_offline_caching_and_sync():
         page.wait_for_selector("text=OMNIFEED", timeout=10000)
         time.sleep(2)
 
-        # Check topics loaded
+        # Check topics loaded. Topic cards arrive via async fetch AFTER
+        # domcontentloaded, and a live WS stream means network-idle never
+        # settles - so poll for the cards instead of reading immediately.
+        page.wait_for_selector(".cursor-pointer h3", timeout=30000)
         topics = page.locator(".cursor-pointer h3").all_text_contents()
         print(f"       Topics loaded while online: {len(topics)}")
         assert len(topics) > 0, "Expected topics to be rendered while online"
@@ -76,24 +87,31 @@ def test_offline_caching_and_sync():
         print(f"       IndexedDB bookmarked ids: {saved_bm}")
         assert isinstance(saved_bm, list) and len(saved_bm) > 0, "Expected bookmark to persist in IndexedDB"
 
-        # Verify sources persistence in IndexedDB sources_store
-        saved_sources = page.evaluate("""
-            async () => {
-                return new Promise((resolve) => {
-                    const req = indexedDB.open('omnifeed_offline_db');
-                    req.onsuccess = () => {
-                        const db = req.result;
-                        if (!db.objectStoreNames.contains('sources_store')) return resolve([]);
-                        const tx = db.transaction('sources_store', 'readonly');
-                        const store = tx.objectStore('sources_store');
-                        const getReq = store.getAll();
-                        getReq.onsuccess = () => resolve(getReq.result || []);
-                        getReq.onerror = () => resolve([]);
-                    };
-                    req.onerror = () => resolve([]);
-                });
-            }
-        """)
+        # Verify sources persistence in IndexedDB sources_store. The app
+        # mirrors sources asynchronously after fetch, so poll rather than
+        # reading once (a single read raced the write and flaked).
+        saved_sources = []
+        for _ in range(30):
+            saved_sources = page.evaluate("""
+                async () => {
+                    return new Promise((resolve) => {
+                        const req = indexedDB.open('omnifeed_offline_db');
+                        req.onsuccess = () => {
+                            const db = req.result;
+                            if (!db.objectStoreNames.contains('sources_store')) return resolve([]);
+                            const tx = db.transaction('sources_store', 'readonly');
+                            const store = tx.objectStore('sources_store');
+                            const getReq = store.getAll();
+                            getReq.onsuccess = () => resolve(getReq.result || []);
+                            getReq.onerror = () => resolve([]);
+                        };
+                        req.onerror = () => resolve([]);
+                    });
+                }
+            """)
+            if saved_sources:
+                break
+            page.wait_for_timeout(500)
         print(f"       IndexedDB feed sources count: {len(saved_sources)}")
         assert isinstance(saved_sources, list) and len(saved_sources) > 0, "Expected feed sources to persist in IndexedDB"
 
