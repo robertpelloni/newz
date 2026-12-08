@@ -1,5 +1,22 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (v1.0.9 - Dashboard Decomposition Steps 1-2)
+Fifth cycle; extracted `useAudioAlerts` (~80 lines) and `useBookmarks` (~180
+lines: reading list + annotation vault + mount restore) from the 2183-line
+Dashboard() into `frontend/src/hooks/`. All 18 empty `.catch(() => {})`
+fire-and-forget callbacks now carry SAFETY rationale (v1.0.5 policy). Export
+trigger hardened: synthetic anchor + `rel="noopener noreferrer"` + fail-closed
+origin assertion instead of `window.open` (heuristic retired honestly - the
+origin was always env-fixed, the guard now proves it).
+
+Runtime proof: offline suite 9/9 green post-extraction (its bookmark and
+annotation stages exercise the new hook). The uvicorn backend was found DEAD
+mid-cycle - new diagnostic: UI renders but 0 topics + console
+`ERR_CONNECTION_REFUSED` means the BACKEND is down, not the frontend build.
+
+Remaining decomposition target: the sync engine (triggerIncrementalDeltaSync,
+triggerOrchestratedPipelineSync, checkSyncQueue, replayOfflineQueue).
+
 ## Session Summary (v1.0.8 - Offline Suite Green + Stale-Build Diagnosis)
 Fourth cycle; the "0 topics blank page" turned out to be **operational, not
 product**: `next start` caches its build manifest at boot, so rebuilding

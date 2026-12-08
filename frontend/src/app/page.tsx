@@ -642,7 +642,7 @@ export default function Dashboard() {
                 setPulse((prev) => prev ? { ...prev, overall_sentiment: payload.overall_sentiment } : null);
               }
               if (Array.isArray(payload.recent_topics) && payload.recent_topics.length > 0) {
-                saveTopicsToIndexedDB(payload.recent_topics).catch(() => {});
+                saveTopicsToIndexedDB(payload.recent_topics).catch(() => { /* SAFETY: best-effort offline mirror of an already-rendered payload; a failed write just leaves the cache stale until the next sync */ });
               }
             } else if (payload.event === "pipeline_completed") {
               if (payload.cycle) {
@@ -661,7 +661,7 @@ export default function Dashboard() {
                 setPulse((prev) => prev ? { ...prev, overall_sentiment: payload.overall_sentiment } : null);
               }
               if (Array.isArray(payload.recent_topics) && payload.recent_topics.length > 0) {
-                saveTopicsToIndexedDB(payload.recent_topics).catch(() => {});
+                saveTopicsToIndexedDB(payload.recent_topics).catch(() => { /* SAFETY: best-effort offline mirror of an already-rendered payload; a failed write just leaves the cache stale until the next sync */ });
                 setTopics((prevTopics) => {
                   if (page === 1) {
                     const existingIds = new Set(prevTopics.map((t) => t.id));
@@ -676,7 +676,7 @@ export default function Dashboard() {
                 status: "synced",
                 details: `Autopilot cycle #${payload.cycle || 1}: Live telemetry & health diagnostics updated`,
                 timestamp: payload.timestamp || new Date().toISOString(),
-              }).catch(() => {});
+              }).catch(() => { /* SAFETY: audit-trail write is best-effort; losing one entry must not break live WS event handling */ });
             } else if (payload.event === "sync_completed" || payload.event === "firehose_pulse") {
               setLiveAlert(payload.message || "New stories ingested & clustered!");
               if (audioAlertsEnabled) playChime();
@@ -692,7 +692,7 @@ export default function Dashboard() {
               // Optimistic topic prepend if recent_topics are provided in delta
               if (Array.isArray(payload.recent_topics) && payload.recent_topics.length > 0) {
                 // Keep IndexedDB offline vault fresh with incoming live delta
-                saveTopicsToIndexedDB(payload.recent_topics).catch(() => {});
+                saveTopicsToIndexedDB(payload.recent_topics).catch(() => { /* SAFETY: best-effort offline mirror of an already-rendered payload; a failed write just leaves the cache stale until the next sync */ });
 
                 if (page === 1 && activeCategory === "All" && !searchQuery.trim()) {
                   setTopics((prev) => {
@@ -817,7 +817,7 @@ export default function Dashboard() {
             } catch (_) { /* health summary cache mirror; live badge state comes from the fetch result */ }
           }
         })
-        .catch(() => {});
+        .catch(() => { /* SAFETY: background telemetry refresh failure is tolerable; the outer catch reports fetch errors and the UI keeps last-known values */ });
     } catch (e) {
       console.error("Error fetching status or pulse:", e);
       const idbSources = await getSourcesFromIndexedDB();
@@ -1140,9 +1140,9 @@ export default function Dashboard() {
         if ("serviceWorker" in navigator && "SyncManager" in window) {
           navigator.serviceWorker.ready.then((reg: any) => {
             if (reg.sync) {
-              reg.sync.register("sync-omnifeed-queue").catch(() => {});
+              reg.sync.register("sync-omnifeed-queue").catch(() => { /* SAFETY: Background Sync can be unsupported/denied; the foreground replay path drains the queue */ });
             }
-          }).catch(() => {});
+          }).catch(() => { /* SAFETY: if the service worker never becomes ready the app still runs; offline caching is an enhancement */ });
         }
 
         setLiveAlert("Offline: Ingestion sync queued to execute once back online.");
@@ -1207,7 +1207,7 @@ export default function Dashboard() {
             },
           };
           setTopicDetail(updated);
-          await saveTopicDetailToIndexedDB(selectedTopicId, updated).catch(() => {});
+          await saveTopicDetailToIndexedDB(selectedTopicId, updated).catch(() => { /* SAFETY: best-effort deep-dive cache write; the detail view already rendered from state */ });
         }
       } else {
         throw new Error("Backend summarization unavailable");
@@ -1239,7 +1239,7 @@ export default function Dashboard() {
           },
         };
         setTopicDetail(updated);
-        await saveTopicDetailToIndexedDB(selectedTopicId, updated).catch(() => {});
+        await saveTopicDetailToIndexedDB(selectedTopicId, updated).catch(() => { /* SAFETY: best-effort deep-dive cache write; the detail view already rendered from state */ });
       }
     } finally {
       setIsSummarizing(false);
@@ -1262,7 +1262,15 @@ export default function Dashboard() {
     if (url.origin !== new URL(API_BASE).origin) {
       throw new Error(`export URL escaped the API origin: ${url.origin}`);
     }
-    window.open(url.toString(), "_blank");
+    // Trigger via a synthetic anchor rather than window.open: anchor clicks
+    // are exempt from popup blockers and let us pin rel="noopener noreferrer"
+    // explicitly. Same UX as before (the backend serves the export as a
+    // Content-Disposition download in a new tab).
+    const anchor = document.createElement("a");
+    anchor.href = url.toString();
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    anchor.click();
   };
 
   const handleExportBookmarks = (format: "markdown" | "json") => {

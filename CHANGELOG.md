@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.9] - 2026-12-08
+### Changed
+- **Dashboard decomposition steps 1-2**: extracted `useAudioAlerts` (~80 lines: tone synthesis, preference state + persistence) and `useBookmarks` (~180 lines: reading list, annotation vault, 4 callbacks, the mount-restore block) into `frontend/src/hooks/`. Dashboard() is down from 2183 to ~1900 lines; the persistence contract that was copy-pasted 8x is now documented once per hook.
+- All 18 empty `.catch(() => {})` fire-and-forget callbacks carry SAFETY rationale comments per the v1.0.5 annotation policy.
+
+### Security
+- Export open-redirect hardening: `handleExport` asserts its URL origin matches `API_BASE` (fail closed) and triggers downloads via a synthetic anchor with `rel="noopener noreferrer"` instead of `window.open` (also popup-blocker immune).
+
+### Verified
+- Offline suite 9/9 green end-to-end post-extraction (bookmark/annotation/vault paths exercise the new hook at runtime); eslint exit 0; next build clean.
+- Ops note: the uvicorn backend was found dead mid-cycle (all API calls refused); restarted and re-verified. Diagnosis: if the UI renders but shows 0 topics with `ERR_CONNECTION_REFUSED` in console, the backend - not the frontend - is down.
+
 ## [1.0.8] - 2026-12-08
 ### Fixed
 - **Stale frontend server served a mismatched build** (the real cause of the "0 topics" blank page): `next start` caches its build manifest at boot, so rebuilding `.next` under a running server makes its HTML reference deleted chunks (HTTP 400 on `page-*.js`) and React never hydrates. Diagnosed via a headless-render probe; restarted on the fresh build (9 topics render). Failure mode recorded in HANDOFF.md/MEMORY.md: **always restart `next start` after a rebuild.**

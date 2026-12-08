@@ -1,5 +1,5 @@
 {
-  "nextId": 14,
+  "nextId": 15,
   "tasks": [
     {
       "id": "1",
@@ -156,6 +156,18 @@
       "blockedBy": [],
       "createdAt": 1796706474492,
       "updatedAt": 1796710097021
+    },
+    {
+      "id": "14",
+      "subject": "Decompose Dashboard: extract feature hooks from page.tsx",
+      "description": "Split the 2183-line Dashboard() (complexity 530, 77 callbacks) in frontend/src/app/page.tsx into feature hooks/modules with zero behavior change. First target: audio/alerts layer (playChime + soundEnabled + liveAlert). Verify with eslint + next build after each extraction.",
+      "status": "in_progress",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796719065848,
+      "updatedAt": 1796719324471,
+      "activeForm": "Decomposing Dashboard into feature hooks"
     }
   ]
 }

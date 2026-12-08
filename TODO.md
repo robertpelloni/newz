@@ -1,6 +1,7 @@
 # Granular TODO & Immediate Engineering Backlog
 
 ## High Priority
+
 - [x] **P1: `POST /api/sync/pipeline` latency (~138s)** - mitigated in v1.0.6:
   async job model (`POST /api/sync/pipeline/async` + job polling), frontend
   polls instead of one blocking fetch. Remaining: per-source fetch
@@ -20,8 +21,9 @@
 - [x] **P2: pipeline fetch parallelism** - done in v1.0.7: ThreadPoolExecutor
   across sources (persistence stays serial/order-stable). Live cycle time
   138s -> 44s.
-- [ ] **P2: `Dashboard` component split** (complexity 531, fan-out 258):
-  extract hooks/modules per feature area before adding new UI surface.
+- [ ] **P2: `Dashboard` component split** (was complexity 531): steps 1-2 done
+  in v1.0.9 (`useAudioAlerts`, `useBookmarks`); remaining: extract the sync
+  engine (delta sync / pipeline trigger / queue replay) before new UI work.
 - [x] **P2: ESLint real config** - done in v1.0.7: flat config with
   @typescript-eslint/parser + @next/eslint-plugin-next + bug-class core rules;
   9 findings fixed at source; lint green (exit 0).
@@ -37,6 +39,7 @@
 - [x] Surface extracted entities and narrative timeline in the topic cluster modal deep-dive.
 
 ## Polish & Optimization
+
 - [x] Provide tooltip guides on every metric and sentiment calculation.
 - [x] Configure Tailwind v4 PostCSS compilation.
 - [x] Add dark / high-contrast OLED mode toggle in dashboard header.

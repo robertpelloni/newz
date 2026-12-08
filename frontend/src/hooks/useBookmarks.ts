@@ -62,7 +62,7 @@ export function useBookmarks(opts: {
               localStorage.setItem("omnifeed_bookmarks", JSON.stringify(ids));
             } catch (_) { /* best-effort mirror of the bookmark set; the IndexedDB write above is the durable copy */ }
           }
-        }).catch(() => {});
+        }).catch(() => { /* SAFETY: restore failure leaves bookmarks empty until the next load; nothing user-visible breaks */ });
       }
 
       // Load bookmark annotations
@@ -79,15 +79,15 @@ export function useBookmarks(opts: {
               localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(notes));
             } catch (_) { /* annotation mirror is reconstructible; durable copy lives in IndexedDB */ }
           }
-        }).catch(() => {});
+        }).catch(() => { /* SAFETY: restore failure leaves annotations empty until the next load; nothing user-visible breaks */ });
       }
     } catch (_) {
       getBookmarksFromIndexedDB().then((ids) => {
         if (ids && ids.length > 0) setBookmarkedIds(ids);
-      }).catch(() => {});
+      }).catch(() => { /* SAFETY: last-resort restore path; an empty vault on total storage failure is acceptable */ });
       getBookmarkAnnotationsFromIndexedDB().then((notes) => {
         if (notes) setBookmarkAnnotations(notes);
-      }).catch(() => {});
+      }).catch(() => { /* SAFETY: last-resort restore path; an empty vault on total storage failure is acceptable */ });
     }
   }, []);
 
@@ -98,9 +98,9 @@ export function useBookmarks(opts: {
       const updated = isRemoving ? prev.filter((item) => item !== id) : [...prev, id];
       try {
         localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
-        saveBookmarksToIndexedDB(updated).catch(() => {});
+        saveBookmarksToIndexedDB(updated).catch(() => { /* SAFETY: best-effort durable write; state and the localStorage mirror already reflect the change */ });
         if (isRemoving) {
-          deleteBookmarkAnnotationFromIndexedDB(id).catch(() => {});
+          deleteBookmarkAnnotationFromIndexedDB(id).catch(() => { /* SAFETY: best-effort orphan cleanup; state no longer references the note */ });
           setBookmarkAnnotations((notes) => {
             const copy = { ...notes };
             delete copy[id];
@@ -127,7 +127,7 @@ export function useBookmarks(opts: {
       const updated = Array.from(set);
       try {
         localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
-        saveBookmarksToIndexedDB(updated).catch(() => {});
+        saveBookmarksToIndexedDB(updated).catch(() => { /* SAFETY: best-effort durable write; state and the localStorage mirror already reflect the change */ });
       } catch (_) { /* bulk bookmark mirror; IndexedDB save is queued alongside and handles durability */ }
       onAlert(`Bookmarked all ${visibleTopics.length} visible topics to offline vault!`);
       return updated;
@@ -145,9 +145,9 @@ export function useBookmarks(opts: {
       const updated = prev.filter((id) => !visibleIds.has(id));
       try {
         localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
-        saveBookmarksToIndexedDB(updated).catch(() => {});
+        saveBookmarksToIndexedDB(updated).catch(() => { /* SAFETY: best-effort durable write; state and the localStorage mirror already reflect the change */ });
         visibleIds.forEach((id) => {
-          deleteBookmarkAnnotationFromIndexedDB(id).catch(() => {});
+          deleteBookmarkAnnotationFromIndexedDB(id).catch(() => { /* SAFETY: best-effort orphan cleanup; state no longer references the note */ });
         });
       } catch (_) { /* bulk unbookmark mirror; per-item IndexedDB deletes below are the durable path */ }
       onAlert(`Cleared ${visibleTopics.length} visible topics from reading list.`);
