@@ -2,6 +2,12 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.20] - 2026-12-08
+
+### Changed
+
+- **Toolbar value-ranking pass** (dashboard UI consolidation, directive Section 1): the highest-value action — Sync Ingestion — was buried in the last toolbar cluster between Firehose and Quit Server. The single primary CTA now leads the control bar: `[status] → Sync Ingestion → Delta → Autopilot → utilities → terminal controls`. Verified live in the DOM (first toolbar button is now Sync Ingestion).
+
 ## [1.0.19] - 2026-12-08
 
 ### Added

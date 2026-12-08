@@ -1179,6 +1179,27 @@ export default function Dashboard() {
             )}
           </div>
 
+<button
+            onClick={handleSync}
+            disabled={isSyncing}
+            title={
+              isOffline
+                ? "Offline mode: Queues ingestion sync request to execute immediately when connectivity is restored"
+                : "Fetch breaking stories from all sources and update clusters"
+            }
+            className="flex items-center space-x-1 px-3 py-1.5 text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white rounded transition shadow disabled:opacity-50 relative"
+          >
+            <span>{syncButtonLabel(isSyncing, isOffline)}</span>
+            {pendingSyncCount > 0 && (
+              <span
+                title={`${pendingSyncCount} action(s) queued for replay upon reconnection`}
+                className="ml-1 bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full animate-bounce"
+              >
+                {pendingSyncCount}
+              </span>
+            )}
+          </button>
+
           {/* Manual Incremental Delta Sync Button */}
           <button
             onClick={triggerIncrementalDeltaSync}
@@ -1450,28 +1471,7 @@ export default function Dashboard() {
             <span>{isFirehosing ? "🌊 Firehose Pulsing..." : "🌊 Stream Firehose"}</span>
           </button>
 
-          <button
-            onClick={handleSync}
-            disabled={isSyncing}
-            title={
-              isOffline
-                ? "Offline mode: Queues ingestion sync request to execute immediately when connectivity is restored"
-                : "Fetch breaking stories from all sources and update clusters"
-            }
-            className="flex items-center space-x-1 px-3 py-1.5 text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white rounded transition shadow disabled:opacity-50 relative"
-          >
-            <span>{syncButtonLabel(isSyncing, isOffline)}</span>
-            {pendingSyncCount > 0 && (
-              <span
-                title={`${pendingSyncCount} action(s) queued for replay upon reconnection`}
-                className="ml-1 bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full animate-bounce"
-              >
-                {pendingSyncCount}
-              </span>
-            )}
-          </button>
-
-          <button
+                    <button
             onClick={() => setShowShortcutsModal(true)}
             title="View keyboard shortcut controls (?)"
             className="px-2.5 py-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded transition flex items-center space-x-1"
