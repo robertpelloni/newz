@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.18] - 2026-12-08
+
+### Fixed
+
+- **The "interactive" tray menu was inoperable** (directive Section 2 verification): `run_tray()` printed commands [1]-[5] and returned immediately — no input handling existed anywhere in the file. It now runs a real dispatch loop over the same functions the CLI flags use, with clean EOF/Ctrl+C exits and a refreshed status line after each action.
+- **`_kill_port` could silently fail**: the PowerShell `Get-NetTCPConnection` lookup paid PS's cold start and its 10s timeout expired on a loaded box (observed live), leaving the port listening while `stop_services` claimed success. Replaced with instant `netstat -ano` parsing + `taskkill`, and stop now reports per-port truth instead of a blanket "all stopped".
+- **`start_services` conflated launch with readiness**: "Services launched successfully" printed at spawn while nothing listened (npm + Next boot takes ~30s). It now probes both endpoints (60s budget) and reports exactly what is serving, failing closed on the rest.
+
+### Verified
+
+- Full interactive lifecycle: stop (both ports accurately reported) → start (readiness gate confirms both serving) → post-action status healthy. Unknown-command path and clean exit tested via piped stdin.
+
 ## [1.0.17] - 2026-12-08
 
 ### Added

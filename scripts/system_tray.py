@@ -53,14 +53,26 @@ def _kill_port(port: int) -> bool:
     """
     if os.name == "nt":
         try:
+            # netstat is instant and always present. The previous
+            # Get-NetTCPConnection lookup paid PowerShell's 2-10s cold start
+            # and the 10s timeout expired on a loaded box -> the port kept
+            # listening while stop_services() falsely reported success
+            # (caught by the v1.0.18 interactive lifecycle test).
             out = subprocess.run(
-                [
-                    "powershell", "-NoProfile", "-Command",
-                    f"(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue).OwningProcess",
-                ],
+                ["netstat", "-ano", "-p", "TCP"],
                 capture_output=True, text=True, timeout=10,
             )
-            pids = {line.strip() for line in out.stdout.splitlines() if line.strip().isdigit()}
+            pids = set()
+            for line in out.stdout.splitlines():
+                parts = line.split()
+                # TCP  <local addr>:<port>  <remote addr>:<port>  LISTENING  <pid>
+                if (
+                    len(parts) >= 5
+                    and parts[0].upper() == "TCP"
+                    and parts[1].rsplit(":", 1)[-1] == str(port)
+                    and parts[3].upper() == "LISTENING"
+                ):
+                    pids.add(parts[4])
             for pid in pids:
                 subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True, timeout=10)
             return bool(pids)
@@ -79,9 +91,15 @@ def stop_services():
         pass
 
     # Port-scoped kill (cross-platform); only Omnifeed's own ports are touched.
-    _kill_port(8000)
-    _kill_port(3000)
-    print("[Omnifeed Tray] All Omnifeed servers stopped.")
+    # Report per-port truth: a blanket "all stopped" hid a failed kill and the
+    # dashboard kept serving from a process the operator believed dead.
+    results = {"backend(:8000)": _kill_port(8000), "frontend(:3000)": _kill_port(3000)}
+    stopped = [name for name, ok in results.items() if ok]
+    already_down = [name for name, ok in results.items() if not ok]
+    if stopped:
+        print(f"[Omnifeed Tray] Stopped: {', '.join(stopped)}")
+    if already_down:
+        print(f"[Omnifeed Tray] Not running (or already gone): {', '.join(already_down)}")
 
 def start_services():
     """Start backend and frontend services in the background."""
@@ -109,8 +127,33 @@ def start_services():
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL
     )
-    time.sleep(2)
-    print("[Omnifeed Tray] Services launched successfully.")
+
+    # Launch != ready: npm's shim + Next boot takes ~30s here (uvicorn ~5-15s),
+    # and the old sleep(2) + "Services launched successfully" declared victory
+    # before anything listened (caught by the v1.0.18 lifecycle test when the
+    # post-start status check still showed offline). Poll both endpoints and
+    # report what is ACTUALLY serving; fail closed on the rest.
+    def _probe(url: str, timeout: float = 2.0) -> bool:
+        try:
+            return requests.get(url, timeout=timeout).status_code < 500
+        except Exception:
+            return False
+
+    ready: dict = {}
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        ready["backend(:8000)"] = _probe(f"{BACKEND_URL}/api/system/status")
+        ready["frontend(:3000)"] = _probe("http://localhost:3000/")
+        if all(ready.values()):
+            break
+        time.sleep(3)
+
+    up = [name for name, ok in ready.items() if ok]
+    down = [name for name, ok in ready.items() if not ok]
+    if up:
+        print(f"[Omnifeed Tray] Ready and serving: {', '.join(up)}")
+    if down:
+        print(f"[Omnifeed Tray] FAILED to become ready: {', '.join(down)} (check logs/next.log and backend logs)")
 
 def run_tray():
     """CLI / Interactive tray loop."""
@@ -134,6 +177,35 @@ def run_tray():
     print("  [4] Stop / Quit Servers")
     print("  [5] Exit Tray CLI")
     print("-" * 60)
+
+    # The menu used to print and RETURN - the advertised commands were
+    # inoperable (no input handling existed anywhere). This loop dispatches
+    # to the same functions the --start/--stop/--sync flags use. EOF (piped
+    # stdin, /dev/null) and Ctrl+C exit cleanly instead of dumping a
+    # traceback into the console.
+    actions = {
+        "1": open_dashboard,
+        "2": trigger_sync,
+        "3": start_services,
+        "4": stop_services,
+    }
+    while True:
+        try:
+            choice = input("Select> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n[Omnifeed Tray] Exiting.")
+            return
+        if choice == "5":
+            print("[Omnifeed Tray] Exiting.")
+            return
+        action = actions.get(choice)
+        if action is None:
+            print(f"[Omnifeed Tray] Unknown command: {choice!r}")
+            continue
+        action()
+        # Refresh the status line so long ops (sync, start) show their result.
+        st = get_system_status()
+        print(f"[Omnifeed Tray] Status after action: {st if st else 'backend offline'}")
 
 def main():
     parser = argparse.ArgumentParser(description="Omnifeed System Tray & Process Manager")
