@@ -2,6 +2,13 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.14] - 2026-12-08
+
+### Fixed
+
+- **Tauri export path regression from 1.0.13** (caught minutes after release by the follow-up verification): with `output: "export"` Next writes the export INTO `distDir`, so the new `.next-tauri` split left `out/` (the `frontendDist` contract `tauri.conf.json` points at) stale — the desktop shell would have packaged old assets. `scripts/build-tauri-web.mjs` now syncs the export into `out/` and **fails closed** if either side lacks `index.html`, then removes the reproducible `.next-tauri` intermediate (kept tooling from linting minified bundles in it).
+- Verified end-to-end: `out/index.html` fresh with matching chunk hash, server `.next` untouched by the export, intermediate cleaned.
+
 ## [1.0.13] - 2026-12-08
 
 ### Fixed
