@@ -1168,7 +1168,25 @@ async def run_orchestrated_sync_pipeline():
 async def start_async_pipeline():
     """Start the orchestrated cycle as a background job and return immediately.
     Poll /api/sync/pipeline/jobs/{job_id}; completion also arrives over the
-    /api/ws/feed WebSocket as `pipeline_completed`."""
+    /api/ws/feed WebSocket as `pipeline_completed`.
+
+    Overlap guard (v1.0.7): if a cycle is already in flight the request is
+    COALESCED onto that job (`coalesced: true`) instead of stacking a second
+    full multi-source cycle on top. The 60s autopilot interval could
+    previously outrun a ~138s cycle and pile up overlapping runs.
+    """
+    running = next(
+        (j for j in _pipeline_jobs.values() if j["status"] == "running"),
+        None,
+    )
+    if running:
+        return {
+            "job_id": running["job_id"],
+            "status": "running",
+            "coalesced": True,
+            "poll": f"/api/sync/pipeline/jobs/{running['job_id']}",
+        }
+
     job_id = f"job-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}"
     _pipeline_jobs[job_id] = {
         "job_id": job_id,
@@ -1183,7 +1201,7 @@ async def start_async_pipeline():
         _pipeline_jobs.pop(next(iter(_pipeline_jobs)))
     loop = asyncio.get_running_loop()
     threading.Thread(target=_pipeline_job_runner, args=(job_id, loop), daemon=True).start()
-    return {"job_id": job_id, "status": "running", "poll": f"/api/sync/pipeline/jobs/{job_id}"}
+    return {"job_id": job_id, "status": "running", "coalesced": False, "poll": f"/api/sync/pipeline/jobs/{job_id}"}
 
 
 @app.get("/api/sync/pipeline/jobs/{job_id}")

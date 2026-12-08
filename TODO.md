@@ -15,12 +15,16 @@
 - [x] **Feed source rot** - fixed in v1.0.6: HN seed healed to
   `https://hnrss.org/frontpage`, dead `rss.msn.com` replaced by Fox News,
   registry rows healed, subscription URLs validated at POST time.
-- [ ] **P2: autopilot overlap guard**: reject/queue a pipeline start while a
-  job is still running (registry knows; add the check in `/async`).
+- [x] **P2: autopilot overlap guard** - done in v1.0.7: `/async` coalesces
+  onto the in-flight job (`coalesced: true`); verified live.
+- [x] **P2: pipeline fetch parallelism** - done in v1.0.7: ThreadPoolExecutor
+  across sources (persistence stays serial/order-stable). Live cycle time
+  138s -> 44s.
 - [ ] **P2: `Dashboard` component split** (complexity 531, fan-out 258):
   extract hooks/modules per feature area before adding new UI surface.
-- [ ] **P2: ESLint real config**: `frontend/eslint.config.mjs` is empty so
-  `next lint` checks nothing; add `@next/eslint-plugin-next` + rules.
+- [x] **P2: ESLint real config** - done in v1.0.7: flat config with
+  @typescript-eslint/parser + @next/eslint-plugin-next + bug-class core rules;
+  9 findings fixed at source; lint green (exit 0).
 - [x] Unify SQLite fallback in `backend/database.py`.
 - [x] Implement `/api/system/status`, `/api/sources`, `/api/sentiment/pulse`, `/api/actions/sync`, and `/api/system/shutdown`.
 - [x] Create multi-source RSS/JSON ingestion pipeline and unsupervised Jaccard clustering.

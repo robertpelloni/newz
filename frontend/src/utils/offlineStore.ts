@@ -578,7 +578,7 @@ export async function getOfflineStorageMetrics(): Promise<{ topicCount: number; 
       annotationCount: notes.length,
       estimatedBytes: new Blob([str]).size
     };
-  } catch (err) {
+  } catch {
     return { topicCount: 0, detailCount: 0, sourceCount: 0, annotationCount: 0, estimatedBytes: 0 };
   }
 }

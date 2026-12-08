@@ -1,5 +1,64 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (v1.0.7 - Pipeline Parallelism, Overlap Guard, Real Lint)
+Third autonomous cycle; shipped the v1.0.6 TODO P2s:
+
+1. **Pipeline fetch parallelism**: `run_pipeline_standalone()` fetches all
+   sources concurrently (ThreadPoolExecutor) while `cluster_and_persist`
+   stays serial (one SQLAlchemy session - sessions are NOT thread-safe).
+   Persist order = fetch-plan order so Jaccard clustering stays deterministic.
+   Live cycle time **138s -> 44s**.
+2. **Overlap guard**: `POST /api/sync/pipeline/async` coalesces onto the
+   in-flight job (`coalesced: true`, same job_id) - the 60s autopilot interval
+   could previously stack cycles. New test asserts the coalescing contract.
+3. **pubDate bug fixed**: `fetch_rss_feed` parsed RSS pubDate and DISCARDED it
+   (every article carried ingestion time, flattening timeline ordering).
+   New `_parse_pubdate()` handles RFC822 + ISO-8601 with ingestion-time
+   fallback; stored as naive UTC to match legacy rows.
+4. **Real ESLint config**: `eslint.config.mjs` was `export default []` - all
+   prior lint runs were vacuous. Flat config now: `@typescript-eslint/parser`
+   (TSX was unparseable before), `@next/eslint-plugin-next` correctness rules,
+   bug-class core rules. Surfaced 9 real findings (unused state setter, unused
+   SW registration param, 6 unused catch bindings) - all fixed at source.
+5. **Dangling feature re-wired**: `reconcileSyncQueue` (v1.0.1 resilience
+   helper) had lost its call site - offline feed actions blind-`push`ed and
+   stacked duplicates on retries. Both enqueue sites now reconcile (dedupe by
+   payload URL).
+6. **My own build breakages caught this cycle** (for successor awareness):
+   a duplicated quote in the overlap-guard edit broke main.py parsing; a
+   line-number-targeted Python edit hit shifted lines (the assert caught it
+   before writing). Always re-run the compiler/linter after scripted edits.
+
+## Session Process Notes (for successor models)
+- **pi-lens on this box**: its Python/TS LSP never finishes (30s cap), so
+  stale blocker records (models.py "Integer", worker/tasks.py imports,
+  page.tsx catch bindings) persist indefinitely and cannot self-retire.
+  Verified clean by every executable validator: pyright 0 errors (from
+  backend/ AND worker/ with their pyrightconfig.json), ruff --select F,
+  eslint exit 0, pytest 35/35, py_compile, AST name scan, runtime imports.
+  Do NOT chase these records again - use the executable validators.
+- **Backend cold start on this loaded box is wildly variable (55s-3min)**:
+  poll with a readiness gate; a foreground probe will hit WinError 10048 if
+  the background instance binds first (that means it's UP, not broken).
+- **CRLF files**: `backend/tests/test_api.py` is CRLF; edit tool LF patterns
+  fail on it - use bytes-level Python replacements preserving \r\n.
+- **Parallel tool-call race**: pytest in the same batch as a source edit
+  imports the pre-edit module. Sequence edits before test runs.
+
+## Active Runtime Environment:
+- **Current Version**: v1.0.7 (`VERSION.md`, mirrored in `frontend/src-tauri/tauri.conf.json` + `Cargo.toml`).
+- **Git Branch**: `main`.
+- **Local runtime**: FastAPI `http://127.0.0.1:8000` (uvicorn, BelowNormal) +
+  Next.js production `http://127.0.0.1:3000` (`next start`, BelowNormal).
+  Logs in `logs/`. Only these two process chains belong to this project.
+
+## Next Steps for Successor Models:
+- Dashboard decomposition (complexity 531, fan-out 258) before new UI surface.
+- Tauri desktop release build (not yet exercised this cycle).
+- Muse.ai cross-agent audit still parked: no Omnifeed lane exists in Muse.ai
+  (both open threads unrelated; one explicitly off-topic-guarded). Ask Robert
+  which lane to use before dispatching anything.
+
 ## Session Summary (v1.0.6 - Async Pipeline Jobs, Feed-Rot & Typing Debt Cleanup)
 Second autonomous cycle; picked up the v1.0.5 TODO P1s and shipped them:
 

@@ -75,7 +75,9 @@
 - [x] QA Audit Hardening: WebSocket runtime dependency fix, true-PWA icons, single-source versioning, lint-blocker cleanup, and repeatable API + Edge CDP audit harnesses (v1.0.5).
 - [x] Async pipeline job model (background ingestion with job polling + WS completion) replacing the synchronous ~138s `POST /api/sync/pipeline` (v1.0.6).
 - [x] Source registry health intelligence: real-RSS seed URLs (hnrss/Fox), subscription-time URL validation, idle status for non-HTTP listeners (v1.0.6).
-- [ ] Pipeline cycle parallelism: concurrent per-source fetch inside `run_pipeline_standalone()` + autopilot overlap guard.
+- [x] Pipeline cycle parallelism: concurrent per-source fetch inside
+  `run_pipeline_standalone()` (138s -> 44s) + autopilot overlap guard
+  (coalesce onto in-flight job) (v1.0.7).
 - [ ] Dashboard decomposition: extract `Dashboard` (complexity 531) into feature hooks/modules before adding new UI surface.
 - [x] Data flow architecture specification and multi-source pipeline design.
 - [x] Deep architectural component specifications (Ingestion, Enrichment Pipeline, Consolidated Presentation Layer).

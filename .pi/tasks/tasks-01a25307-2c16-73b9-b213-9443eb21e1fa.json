@@ -1,5 +1,5 @@
 {
-  "nextId": 10,
+  "nextId": 14,
   "tasks": [
     {
       "id": "1",
@@ -65,49 +65,97 @@
       "id": "6",
       "subject": "P1: fix feed source rot (7/10 unreachable)",
       "description": "Fix dead feed URLs: HN source points at JSON API (parsed as RSS → syntax errors), rss.msn.com DNS dead. Update seed defaults in backend, add URL format validation at subscription time if cheap. Verify health improves from 3/10.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Fixing feed source rot",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796699883693,
-      "updatedAt": 1796700061815
+      "updatedAt": 1796706162012
     },
     {
       "id": "7",
       "subject": "P1: fix swallowed durable write + autopilot toggle desync",
       "description": "page.tsx ~L745: catch swallows durable IndexedDB annotation write — split mirror (best-effort) from durable write (surface failure). ~L1538: autopilot toggle shows 'enabled' even when settings POST fails — revert toggle + surface error.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Fixing UI P1s",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796699883728,
-      "updatedAt": 1796700762583
+      "updatedAt": 1796706162045
     },
     {
       "id": "8",
       "subject": "P1: async pipeline job model",
       "description": "POST /api/sync/pipeline runs ~138s synchronous → client timeouts and overlapping autopilot intervals. Convert to background job with job id + status polling + WS completion event; keep a sync-compat path. Frontend autopilot polls status instead of blocking fetch.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Building async pipeline job model",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796699883761,
-      "updatedAt": 1796700849115
+      "updatedAt": 1796706162072
     },
     {
       "id": "9",
       "subject": "Verify + release v1.0.6",
       "description": "Run backend tests + offline suite + production build, re-run API/CDP audit, bump VERSION.md to 1.0.6 with CHANGELOG/ROADMAP/TODO/HANDOFF sync, commit + push.",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Verifying, bumping to 1.0.6, pushing",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796699883796,
-      "updatedAt": 1796699883796
+      "updatedAt": 1796706162093
+    },
+    {
+      "id": "10",
+      "subject": "Merge dependabot npm group bump (Protocol #283)",
+      "description": "Merge origin/dependabot/npm_and_yarn/frontend/npm_and_yarn-4d60cb6ff7 (npm_and_yarn group, 2 updates) into main with tree-health guard, verify production build.",
+      "status": "completed",
+      "activeForm": "Merging dependabot group bump",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796706474409,
+      "updatedAt": 1796706595092
+    },
+    {
+      "id": "11",
+      "subject": "P2: autopilot overlap guard + pipeline fetch parallelism",
+      "description": "1) /api/sync/pipeline/async rejects a new job while one is running (409 or return running job). 2) run_pipeline_standalone fetches custom sources concurrently (ThreadPoolExecutor, per-source timeout) to cut the ~138s cycle. Tests for both.",
+      "status": "completed",
+      "activeForm": "Adding overlap guard + fetch parallelism",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796706474443,
+      "updatedAt": 1796707744690
+    },
+    {
+      "id": "12",
+      "subject": "P2: real frontend ESLint config",
+      "description": "frontend/eslint.config.mjs is empty so next lint checks nothing. Add @next/eslint-plugin-next + core rules; fix or explicitly disable findings so lint is green and meaningful.",
+      "status": "completed",
+      "activeForm": "Adding real ESLint config",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796706474468,
+      "updatedAt": 1796709747364
+    },
+    {
+      "id": "13",
+      "subject": "Verify + release v1.0.7",
+      "description": "Full backend tests, frontend build + lint, live verification of overlap guard and cycle timing, VERSION.md 1.0.7 + docs sync, commit + push.",
+      "status": "in_progress",
+      "activeForm": "Verifying and releasing v1.0.7",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796706474492,
+      "updatedAt": 1796709747388
     }
   ]
 }

@@ -1,6 +1,5 @@
 import os
 import requests
-import json
 import xml.etree.ElementTree as ET
 import datetime
 import re
@@ -102,6 +101,33 @@ def simple_sentiment_analysis(text: str):
     controversy = min(1.0, (pos_count * neg_count) / 2.0) if (pos_count > 0 and neg_count > 0) else 0.0
     return score, controversy
 
+def _parse_pubdate(raw: str):
+    """RFC822 feed timestamp -> naive UTC datetime for the Article row.
+
+    v1.0.7: the RSS parser used to read pubDate and throw it away, stamping
+    every article with ingestion time - which flattened the narrative
+    timeline ordering for older stories. Feed formats in the wild vary
+    (RFC822 with/without TZ, ISO-8601 from Atom-style dumps), so any parse
+    failure falls back to ingestion time rather than failing the fetch.
+    """
+    from email.utils import parsedate_to_datetime
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt is not None:
+            # Stored column is naive UTC (legacy rows use utcnow()); normalize.
+            return dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    except Exception:
+        pass
+    try:
+        # ISO-8601 fallback for Atom-derived feeds.
+        dt = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+        return dt
+    except Exception:
+        return datetime.datetime.utcnow()
+
+
 def fetch_rss_feed(url: str, limit: int = 15):
     """Parse RSS feed XML into uniform article dictionaries."""
     articles = []
@@ -118,7 +144,7 @@ def fetch_rss_feed(url: str, limit: int = 15):
                     "title": title.strip(),
                     "url": link.strip(),
                     "content": description.strip(),
-                    "published_at": datetime.datetime.utcnow(),
+                    "published_at": _parse_pubdate(pubDate),
                     "author": "News Wire"
                 })
     except Exception as e:
@@ -196,19 +222,20 @@ def cluster_and_persist(db, raw_articles, source_name, source_type):
         db.refresh(art)
         inserted_count += 1
 
-        # Determine clustering match
-        art_tokens = clean_tokens(art.title + " " + (art.raw_content or ""))
+        # Determine clustering match. Optional columns are coalesced to ""
+        # (legacy rows can hold NULL) - keeps token math total for type+runtime.
+        art_tokens = clean_tokens((art.title or "") + " " + (art.raw_content or ""))
         matched_topic = None
 
         for topic in existing_topics:
-            topic_tokens = clean_tokens(topic.title + " " + (topic.summary or ""))
+            topic_tokens = clean_tokens((topic.title or "") + " " + (topic.summary or ""))
             sim = calculate_jaccard(art_tokens, topic_tokens)
             if sim >= 0.25: # Jaccard threshold for topic affinity
                 matched_topic = topic
                 break
 
-        score, controversy = simple_sentiment_analysis(art.title)
-        entities = extract_named_entities(art.title + " " + (art.raw_content or ""))
+        score, controversy = simple_sentiment_analysis(art.title or "")
+        entities = extract_named_entities((art.title or "") + " " + (art.raw_content or ""))
         now_utc = datetime.datetime.now(datetime.timezone.utc)
         timeline_marker = {
             "timestamp": now_utc.isoformat(),
@@ -220,8 +247,8 @@ def cluster_and_persist(db, raw_articles, source_name, source_type):
         }
 
         if not matched_topic:
-            category = categorize_title(art.title)
-            summary = f"Synthesized coverage across news sources regarding {art.title[:120]}..."
+            category = categorize_title(art.title or "")
+            summary = f"Synthesized coverage across news sources regarding {(art.title or '')[:120]}..."
             matched_topic = models.Topic(
                 title=art.title,
                 summary=summary,
@@ -263,7 +290,7 @@ def cluster_and_persist(db, raw_articles, source_name, source_type):
         db.add(sentiment)
 
         # Discussion representation
-        top_tags = list(clean_tokens(art.title))[:5]
+        top_tags = list(clean_tokens(art.title or ""))[:5]
         discussion = models.Discussion(
             topic_id=matched_topic.id,
             platform=source_name,
@@ -317,39 +344,67 @@ def ingest_social_firehose(limit_per_source: int = 5):
     return total_added
 
 def run_pipeline_standalone():
-    """Main execution point for news aggregation and clustering."""
+    """Main execution point for news aggregation and clustering.
+
+    v1.0.7: source FETCHING runs concurrently while PERSISTENCE stays serial.
+    WHY: the serial version's wall time was the sum of every feed's latency
+    (~138s on 10 sources; each dead feed added its full 10s timeout). HTTP
+    fetches are pure I/O with no shared state, so they parallelize safely;
+    cluster_and_persist mutates shared topic rows through one SQLAlchemy
+    session and MUST stay on this thread (sessions are not thread-safe).
+    Alternate considered: process pool - rejected, fetch is I/O-bound and
+    threads are cheaper; per-source timeout already caps the worst case.
+    """
     db = SessionLocal()
     total_added = 0
     try:
-        # 1. Google News Top Stories
-        google_news = fetch_rss_feed("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", limit=15)
-        total_added += cluster_and_persist(db, google_news, "Google News", "mainstream")
+        import concurrent.futures
 
-        # 2. Yahoo News
-        yahoo_news = fetch_rss_feed("https://news.yahoo.com/rss", limit=15)
-        total_added += cluster_and_persist(db, yahoo_news, "Yahoo News", "mainstream")
-
-        # 3. Reddit News
-        reddit_news = fetch_reddit_posts(subreddit="news", limit=15)
-        total_added += cluster_and_persist(db, reddit_news, "Reddit", "social")
-
-        # 4. Custom Subscribed Feeds from Database
+        # Build the fetch plan: (label, type, thunk) - thunks capture their own
+        # source so late-bound closures can't cross wires between feeds.
+        plan = [
+            ("Google News", "mainstream",
+             lambda: fetch_rss_feed("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", limit=15)),
+            ("Yahoo News", "mainstream",
+             lambda: fetch_rss_feed("https://news.yahoo.com/rss", limit=15)),
+        ]
         custom_sources = db.query(models.Source).filter(
             models.Source.url.like("http%"),
             models.Source.type != "social"
         ).all()
         for src in custom_sources:
             # Skip defaults already fetched above
-            if "google.com" in src.url or "yahoo.com" in src.url:
+            src_url = (src.url or "").strip()
+            if "google.com" in src_url or "yahoo.com" in src_url:
                 continue
-            try:
-                feed_items = fetch_rss_feed(src.url, limit=10)
-                if feed_items:
-                    total_added += cluster_and_persist(db, feed_items, src.name, src.type or "rss")
-            except Exception as e:
-                print(f"Error fetching custom feed {src.name} ({src.url}): {e}")
+            plan.append(((src.name or "Untitled Feed"), src.type or "rss",
+                         lambda s=src: fetch_rss_feed(s.url or "", limit=10)))
 
-        # 5. Social Firehose
+        fetched = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(plan), 8)) as pool:
+            futures = {pool.submit(fn): (label, typ) for (label, typ, fn) in plan}
+            for fut in concurrent.futures.as_completed(futures):
+                label, typ = futures[fut]
+                try:
+                    fetched[label] = (fut.result(), typ)
+                except Exception as e:
+                    print(f"Error fetching feed {label}: {e}")
+                    fetched[label] = ([], typ)
+
+        # Persist in stable plan order: Jaccard clustering assigns articles to
+        # topics incrementally, so a random completion order would make topic
+        # grouping nondeterministic between runs.
+        for label, typ, _fn in plan:
+            feed_items, _typ = fetched.get(label, ([], typ))
+            if feed_items:
+                total_added += cluster_and_persist(db, feed_items, label, typ)
+
+        # Reddit (own JSON adapter) and the social firehose keep their serial
+        # paths - both do their own network I/O with short timeouts.
+        reddit_news = fetch_reddit_posts(subreddit="news", limit=15)
+        total_added += cluster_and_persist(db, reddit_news, "Reddit", "social")
+
+        # Social Firehose
         total_added += ingest_social_firehose()
 
     finally:

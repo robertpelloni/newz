@@ -553,3 +553,33 @@ def test_async_pipeline_job_lifecycle(monkeypatch):
 def test_pipeline_job_unknown_id_is_404():
     response = client.get("/api/sync/pipeline/jobs/does-not-exist")
     assert response.status_code == 404
+
+def test_pipeline_async_coalesces_overlapping_starts(monkeypatch):
+    """v1.0.7 overlap guard: while a cycle is in flight, further start requests
+    coalesce onto the running job instead of stacking another full cycle."""
+    import time
+    import worker.tasks as worker_tasks
+    import backend.main as main_module
+
+    def slow_pipeline():
+        time.sleep(1.5)  # long enough for the second start to overlap
+        return 3
+
+    monkeypatch.setattr(worker_tasks, "run_pipeline_standalone", slow_pipeline)
+    monkeypatch.setattr(main_module, "get_sources_health_summary", lambda db: {"total_sources": 0})
+
+    first = client.post("/api/sync/pipeline/async").json()
+    second = client.post("/api/sync/pipeline/async").json()
+
+    assert first["status"] == "running"
+    assert second["coalesced"] is True
+    assert second["job_id"] == first["job_id"], "overlap must coalesce onto the in-flight job"
+
+    # Drain the job so the registry is clean for later tests.
+    for _ in range(100):
+        job = client.get(first["poll"]).json()
+        if job["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.1)
+    assert job["status"] == "completed"
+    assert job["result"]["pipeline"] == 3

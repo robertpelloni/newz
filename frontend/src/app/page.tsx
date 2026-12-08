@@ -127,7 +127,7 @@ export default function Dashboard() {
   const [oledMode, setOledMode] = useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(9);
+  const [pageSize] = useState<number>(9);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalTopics, setTotalTopics] = useState<number>(0);
   const [isOffline, setIsOffline] = useState<boolean>(false);
@@ -450,7 +450,7 @@ export default function Dashboard() {
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker
           .register("/sw.js")
-          .then((registration) => {
+          .then(() => {
             // Listen for messages from service worker (e.g., background sync trigger)
             navigator.serviceWorker.addEventListener("message", (event) => {
               if (event.data?.type === "TRIGGER_QUEUE_REPLAY") {
@@ -910,7 +910,7 @@ export default function Dashboard() {
         ws.onerror = () => {
           if (ws) ws.close();
         };
-      } catch (e) {
+      } catch {
         setWsConnected(false);
         attempts += 1;
         setWsReconnectAttempts(attempts);
@@ -1039,8 +1039,10 @@ export default function Dashboard() {
         localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
         await saveSourcesToIndexedDB(updated);
 
-        const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-        queue.push({
+        // Reconcile instead of blind-push: re-queueing the same feed offline
+        // used to stack duplicates (reconcileSyncQueue dedupes by payload URL).
+        const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+        const merged = reconcileSyncQueue(queue, [{
           type: "add_feed",
           timestamp: new Date().toISOString(),
           payload: {
@@ -1048,10 +1050,10 @@ export default function Dashboard() {
             url: newFeedUrl.trim(),
             type: newFeedType,
           },
-        });
-        localStorage.setItem("omnifeed_sync_queue", JSON.stringify(queue));
-        await saveSyncQueueToIndexedDB(queue);
-        setPendingSyncCount(queue.length);
+        }]);
+        localStorage.setItem("omnifeed_sync_queue", JSON.stringify(merged));
+        await saveSyncQueueToIndexedDB(merged);
+        setPendingSyncCount(merged.length);
         setNewFeedName("");
         setNewFeedUrl("");
         setLiveAlert("Feed subscription queued for sync once back online.");
@@ -1079,10 +1081,11 @@ export default function Dashboard() {
           setNewFeedUrl("");
         }
       }
-    } catch (e) {
+    } catch {
       // If network fails during online attempt, gracefully enqueue
-      const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-      queue.push({
+      // (reconciled: a retried offline add must not stack duplicate entries).
+      const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      const merged = reconcileSyncQueue(queue, [{
         type: "add_feed",
         timestamp: new Date().toISOString(),
         payload: {
@@ -1090,9 +1093,9 @@ export default function Dashboard() {
           url: newFeedUrl.trim(),
           type: newFeedType,
         },
-      });
-      localStorage.setItem("omnifeed_sync_queue", JSON.stringify(queue));
-      setPendingSyncCount(queue.length);
+      }]);
+      localStorage.setItem("omnifeed_sync_queue", JSON.stringify(merged));
+      setPendingSyncCount(merged.length);
       setLiveAlert("Network unreachable: Feed queued for background sync.");
       setTimeout(() => setLiveAlert(null), 3000);
     } finally {
@@ -1207,7 +1210,7 @@ export default function Dashboard() {
           } catch (_) { /* topic cache mirror for offline reading; IndexedDB save below is the durable copy */ }
         }
       }
-    } catch (e) {
+    } catch {
       // Seamless offline recovery: load cached topics from IndexedDB / localStorage with client-side filtering
       try {
         let pool: Topic[] = [];
@@ -2761,7 +2764,7 @@ export default function Dashboard() {
                         setOfflineMetrics(metrics);
                         setLiveAlert(`Vault imported: ${result.topicsImported} topics, ${result.sourcesImported || 0} feeds, ${result.annotationsImported || 0} notes, ${result.bookmarksImported || 0} bookmarks, and ${result.syncQueueImported || 0} queued actions restored.`);
                         setTimeout(() => setLiveAlert(null), 3000);
-                      } catch (err) {
+                      } catch {
                         alert("Failed to import vault file. Ensure it is a valid JSON vault.");
                       }
                       e.target.value = "";
@@ -3089,7 +3092,7 @@ export default function Dashboard() {
                             setLiveAlert(`OPML import failed: ${errData.detail || "Invalid format"}`);
                             setTimeout(() => setLiveAlert(null), 4000);
                           }
-                        } catch (err) {
+                        } catch {
                           setLiveAlert("Failed to process OPML file.");
                           setTimeout(() => setLiveAlert(null), 3000);
                         }

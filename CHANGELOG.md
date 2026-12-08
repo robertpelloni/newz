@@ -2,6 +2,21 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.7] - 2026-12-08
+### Added
+- **Pipeline fetch parallelism**: `run_pipeline_standalone()` now fetches all sources concurrently (ThreadPoolExecutor, per-source 10s timeout) while persistence stays serial and order-stable (Jaccard clustering mutates shared topic rows). Live cycle wall time **138s -> 44s**. Feed `pubDate` is now honored (RFC822 + ISO-8601 fallbacks) instead of being parsed and discarded - articles previously all carried ingestion timestamps, flattening narrative timeline ordering.
+- **Pipeline overlap guard**: `POST /api/sync/pipeline/async` coalesces onto an in-flight job (`coalesced: true`) instead of stacking a second full cycle - the 60s autopilot interval could previously outrun a long cycle and pile up overlapping runs.
+- **Real ESLint configuration**: `frontend/eslint.config.mjs` was `export default []` (every "no errors" lint run was vacuous). Now a flat config with `@typescript-eslint/parser` (TSX was previously unparseable), `@next/eslint-plugin-next` correctness rules, and bug-class core rules (unused bindings, `eqeqeq`, `prefer-const`). Lint is green: 0 problems.
+- `worker/pyrightconfig.json` so analyzers resolve the project venv for worker modules.
+### Fixed
+- **Dangling `reconcileSyncQueue` feature**: the v1.0.1 "resilient queue reconciliation" helper had lost its call site - offline feed actions were blind-`push`ed and duplicates stacked on retries. Both enqueue sites (`handleAddFeed` online-failure and network-failure paths) now reconcile with dedupe by payload URL.
+- 9 unused-binding lint findings fixed at source (unused state setter, unused service-worker registration param, 6 unused catch bindings dropped as optional catch bindings).
+- `worker/tasks.py` typing: Optional columns coalesced at every token-math/categorization use site (Pyright 0 errors).
+### Verified
+- Backend 35/35 tests (incl. new coalescing test asserting the second start returns the in-flight job); ESLint exit 0; Next.js production build clean; live: overlap guard coalesces, cycle completes in 44s, WS healthy.
+### Notes
+- Dependabot group bump merged (Protocol #283: postcss 8.5.34).
+
 ## [1.0.6] - 2026-12-08
 ### Added
 - **Async pipeline job model (P1 fix)**: `POST /api/sync/pipeline` runs a synchronous multi-source cycle that took ~138s and blew past client fetch timeouts. New `POST /api/sync/pipeline/async` starts the cycle as a background job and returns a job id immediately; `GET /api/sync/pipeline/jobs/{job_id}` polls status/result. The sync endpoint remains as a compatibility path (scripts, QA sweep). Both share one orchestration body (`_execute_pipeline_cycle`) and broadcast identical `pipeline_completed` WS events. The dashboard's Autopilot/Delta trigger now starts a job and polls it (5-minute hard ceiling) instead of one long blocking fetch.
