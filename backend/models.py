@@ -1,6 +1,13 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Float, JSON
-from sqlalchemy.orm import relationship
+from typing import Any, Optional, TYPE_CHECKING
 import datetime
+
+from sqlalchemy import Integer, String, DateTime, ForeignKey, Text, Float, JSON
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+# Analyzer-only import: lets type checkers see Vector's real callable type even
+# when the runtime import below fails (call site is guarded by HAS_VECTOR).
+if TYPE_CHECKING:
+    from pgvector.sqlalchemy import Vector
 
 # Conditional import for Vector to avoid breaking tests if pgvector not properly installed
 try:
@@ -14,66 +21,77 @@ try:
 except ImportError:
     from database import Base
 
+# NOTE (v1.0.6): models are typed with SQLAlchemy 2.0 Mapped[] annotations.
+# WHY: legacy `Column(...)` class attributes type instance reads as
+# `Column[...]`, which produced ~43 false-positive type errors at every use
+# site in main.py (truthiness and round() on what are really plain values at
+# runtime). Mapped[] makes the instance attribute types honest.
+# Every non-PK field is Optional[] to keep the nullable=True DDL that the
+# legacy Column() declarations produced - this migration is type-only and
+# must not alter the schema.
+
 class Source(Base):
     __tablename__ = "sources"
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, index=True)
-    type = Column(String) # mainstream, aggregator, social
-    url = Column(String)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[Optional[str]] = mapped_column(String, index=True)
+    type: Mapped[Optional[str]] = mapped_column(String)  # mainstream, aggregator, social
+    url: Mapped[Optional[str]] = mapped_column(String)
 
 class Article(Base):
     __tablename__ = "articles"
-    id = Column(Integer, primary_key=True, index=True)
-    source_id = Column(Integer, ForeignKey("sources.id"))
-    title = Column(String, index=True)
-    url = Column(String)
-    raw_content = Column(Text)
-    published_at = Column(DateTime)
-    author = Column(String)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    source_id: Mapped[Optional[int]] = mapped_column(ForeignKey("sources.id"))
+    title: Mapped[Optional[str]] = mapped_column(String, index=True)
+    url: Mapped[Optional[str]] = mapped_column(String)
+    raw_content: Mapped[Optional[str]] = mapped_column(Text)
+    published_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    author: Mapped[Optional[str]] = mapped_column(String)
 
-    source = relationship("Source")
+    source: Mapped[Optional["Source"]] = relationship("Source")
 
 class Topic(Base):
     __tablename__ = "topics"
-    id = Column(Integer, primary_key=True, index=True)
-    title = Column(String, index=True)
-    summary = Column(Text)
-    category = Column(String)
-    # Use Vector if available, else standard JSON for embedding backup
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    title: Mapped[Optional[str]] = mapped_column(String, index=True)
+    summary: Mapped[Optional[str]] = mapped_column(Text)
+    category: Mapped[Optional[str]] = mapped_column(String)
+    # Use Vector if available, else standard JSON for embedding backup.
+    # Annotated Mapped[Any]: the backing column type is chosen at runtime.
+    embedding_vector: Mapped[Any]
     if HAS_VECTOR:
-        embedding_vector = Column(Vector(1536))
+        embedding_vector = mapped_column(Vector(1536))
     else:
-        embedding_vector = Column(JSON)
-    first_seen = Column(DateTime, default=datetime.datetime.utcnow)
-    last_updated = Column(DateTime, default=datetime.datetime.utcnow)
-    entities_json = Column(JSON, default=list) # Extracted people, orgs, locations
-    timeline_json = Column(JSON, default=list) # Narrative chronological milestones
+        embedding_vector = mapped_column(JSON)
+    first_seen: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    last_updated: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, default=datetime.datetime.utcnow)
+    entities_json: Mapped[Optional[Any]] = mapped_column(JSON, default=list)  # Extracted people, orgs, locations
+    timeline_json: Mapped[Optional[Any]] = mapped_column(JSON, default=list)  # Narrative chronological milestones
 
 class ArticleTopic(Base):
     __tablename__ = "article_topics"
-    id = Column(Integer, primary_key=True, index=True)
-    article_id = Column(Integer, ForeignKey("articles.id"))
-    topic_id = Column(Integer, ForeignKey("topics.id"))
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    article_id: Mapped[Optional[int]] = mapped_column(ForeignKey("articles.id"))
+    topic_id: Mapped[Optional[int]] = mapped_column(ForeignKey("topics.id"))
 
-    article = relationship("Article")
-    topic = relationship("Topic")
+    article: Mapped[Optional["Article"]] = relationship("Article")
+    topic: Mapped[Optional["Topic"]] = relationship("Topic")
 
 class Discussion(Base):
     __tablename__ = "discussions"
-    id = Column(Integer, primary_key=True, index=True)
-    topic_id = Column(Integer, ForeignKey("topics.id"))
-    platform = Column(String) # reddit, hackernews, twitter, etc.
-    raw_comments_text = Column(Text)
-    sentiment_score = Column(Float)
-    comment_topics = Column(JSON)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    topic_id: Mapped[Optional[int]] = mapped_column(ForeignKey("topics.id"))
+    platform: Mapped[Optional[str]] = mapped_column(String)  # reddit, hackernews, twitter, etc.
+    raw_comments_text: Mapped[Optional[str]] = mapped_column(Text)
+    sentiment_score: Mapped[Optional[float]] = mapped_column(Float)
+    comment_topics: Mapped[Optional[Any]] = mapped_column(JSON)
 
-    topic = relationship("Topic")
+    topic: Mapped[Optional["Topic"]] = relationship("Topic")
 
 class Sentiment(Base):
     __tablename__ = "sentiments"
-    id = Column(Integer, primary_key=True, index=True)
-    topic_id = Column(Integer, ForeignKey("topics.id"))
-    overall_score = Column(Float)
-    breakdown_json = Column(JSON)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    topic_id: Mapped[Optional[int]] = mapped_column(ForeignKey("topics.id"))
+    overall_score: Mapped[Optional[float]] = mapped_column(Float)
+    breakdown_json: Mapped[Optional[Any]] = mapped_column(JSON)
 
-    topic = relationship("Topic")
+    topic: Mapped[Optional["Topic"]] = relationship("Topic")

@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 from backend.main import app
 
@@ -226,7 +225,10 @@ def test_feed_sources_bulk_health_ping():
         assert "id" in s
         assert "status" in s
         assert "latency_ms" in s
-        assert s["status"] in ["healthy", "degraded", "unreachable"]
+        assert s["status"] in ["healthy", "degraded", "unreachable", "idle"]
+        # v1.0.6: empty-URL sources (firehose listeners) report "idle"
+        if s["status"] == "idle":
+            assert not s["url"].strip()
 
 def test_get_topics_multi_criteria_sorting():
     for sort_param in ["latest", "articles", "controversy", "sentiment"]:
@@ -385,6 +387,14 @@ def test_sources_opml_export_and_import():
     assert re_data["existing_count"] == 2
     assert re_data["imported_count"] == 0
 
+    # 4. Cleanup: unregister the feeds this test created. Without this,
+    # every suite run leaked two example.com sources into the shared
+    # registry (10 accumulated rows before the leak was found, dragging
+    # feed-health metrics down).
+    for s in client.get("/api/sources").json():
+        if s["url"] in (url1, url2):
+            assert client.delete(f"/api/sources/{s['id']}").status_code == 200
+
 def test_topics_incremental_delta_sync():
     # 1. Delta sync without since timestamp (returns recent batch)
     res = client.get("/api/topics/delta?limit=10")
@@ -444,6 +454,9 @@ def test_sources_health_summary_endpoint():
     assert "sources" in data
     assert isinstance(data["sources"], list)
     assert data["total_sources"] == len(data["sources"])
+    # v1.0.6: uptime math runs over pollable sources; idle listeners are exempt
+    assert "pollable_sources" in data
+    assert "idle_count" in data
     assert 0.0 <= data["uptime_percentage"] <= 100.0
     assert data["average_latency_ms"] >= 0.0
 
@@ -504,3 +517,39 @@ def test_orchestrated_sync_pipeline_endpoint():
     assert isinstance(data["pipeline"], int) or isinstance(data["pipeline"], dict)
     assert data["autopilot"]["run_count"] >= 1
     assert data["health"]["total_sources"] >= 0
+
+def test_async_pipeline_job_lifecycle(monkeypatch):
+    """v1.0.6 async job model: the start endpoint returns a job id immediately
+    and polling the job reaches `completed` with the cycle result attached.
+    Pipeline body and health probing are stubbed so the test is hermetic."""
+    import time
+    import worker.tasks as worker_tasks
+    import backend.main as main_module
+
+    monkeypatch.setattr(worker_tasks, "run_pipeline_standalone", lambda: 7)
+    monkeypatch.setattr(main_module, "get_sources_health_summary", lambda db: {"total_sources": 0})
+
+    start = client.post("/api/sync/pipeline/async")
+    assert start.status_code == 200
+    body = start.json()
+    assert body["status"] == "running"
+    job_id = body["job_id"]
+
+    job = None
+    for _ in range(100):  # generous ceiling; the stubbed runner finishes in ms
+        poll = client.get(f"/api/sync/pipeline/jobs/{job_id}")
+        assert poll.status_code == 200
+        job = poll.json()
+        if job["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.1)
+
+    assert job is not None and job["status"] == "completed", job
+    assert job["result"]["status"] == "success"
+    assert job["result"]["pipeline"] == 7
+    assert job["result"]["autopilot"]["run_count"] >= 1
+
+
+def test_pipeline_job_unknown_id_is_404():
+    response = client.get("/api/sync/pipeline/jobs/does-not-exist")
+    assert response.status_code == 404

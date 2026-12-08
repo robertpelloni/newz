@@ -2,6 +2,23 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.6] - 2026-12-08
+### Added
+- **Async pipeline job model (P1 fix)**: `POST /api/sync/pipeline` runs a synchronous multi-source cycle that took ~138s and blew past client fetch timeouts. New `POST /api/sync/pipeline/async` starts the cycle as a background job and returns a job id immediately; `GET /api/sync/pipeline/jobs/{job_id}` polls status/result. The sync endpoint remains as a compatibility path (scripts, QA sweep). Both share one orchestration body (`_execute_pipeline_cycle`) and broadcast identical `pipeline_completed` WS events. The dashboard's Autopilot/Delta trigger now starts a job and polls it (5-minute hard ceiling) instead of one long blocking fetch.
+- `pollable_sources` and `idle_count` fields on `GET /api/sources/health-summary` (schema + response).
+- Pyright configuration (`pyrightconfig.json` at repo root and `backend/`) so analyzers resolve the project `.venv`.
+### Fixed
+- **Feed source rot (P1)**: default Hacker News URL pointed at Firebase's JSON API (RSS parser errored every cycle) and `rss.msn.com` is DNS-dead. Seeds healed to `https://hnrss.org/frontpage` and Fox News (`https://feeds.foxnews.com/foxnews/latest`); existing registry rows healed in place. `POST /api/sources` now rejects non-http(s) URLs at subscription time.
+- **Health metrics honesty (P1)**: non-HTTP transport listeners (Bluesky Jetstream, Mastodon, ingestion stubs with empty URLs) were counted as "unreachable", understating fleet health (30% on a healthy fleet). They now report `idle` and are excluded from the uptime denominator (uptime over pollable sources only; `total_sources` still equals the registry size). Probe timeout raised 4s -> 10s to match ingestion (slow-but-alive feeds were falsely flagged).
+- **Autopilot toggle state desync (P1)**: the toggle optimistically showed "enabled" even when the settings POST failed or returned non-2xx. It now rolls back to the prior state and surfaces the failure.
+- **Durable annotation write swallowed (P1)**: `handleSaveAnnotation` wrapped both the localStorage mirror and the durable IndexedDB write in one silent catch. The mirror is still best-effort, but a durable-write failure now surfaces and keeps the editor open for retry.
+- **SQLAlchemy typing debt**: `backend/models.py` migrated to 2.0 `Mapped[]/mapped_column()` annotations (type-only; nullable DDL preserved). This retired 43 false-positive type errors at use sites in `main.py` (legacy `Column()` attributes typed instance reads as `Column[...]`). Remaining 3 errors fixed at source: probe URL narrowing and total-string summary inputs. Pyright: `0 errors` across `main.py`, `models.py`, `database.py`, `schemas.py`.
+- **CORS wildcard with credentials (security)**: `allow_origins=["*"]` + `allow_credentials=True` let any website drive the API with cookies. Now restricted to the local dashboard + Tauri origins, extensible via `OMNIFEED_ALLOWED_ORIGINS`.
+- **Test hygiene**: `test_sources_opml_export_and_import` leaked two `example.com` sources per suite run (10 accumulated). It now unregisters them; leaked rows purged from the registry.
+- Unused imports (`typing.List`, `sys`, `asyncio` pre-job-model) removed; job-runner WS broadcast is best-effort and never flips a completed cycle to failed (also closes the coroutine on bridge failure to avoid un-awaited-coroutine leaks).
+### Verified
+- Backend 34/34 tests; Next.js production build clean; live verification over HTTP: health contract (`total/pollable/idle`), async job lifecycle (start -> completed, cycle 1), WS `connected` frame; CDP spot-check console/log clean.
+
 ## [1.0.5] - 2026-12-08
 ### Fixed
 - **Live feed WebSocket dead on fresh installs (P1)**: `backend/requirements.txt` shipped no ASGI WebSocket library, so uvicorn rejected every `ws://host/api/ws/feed` upgrade with 404 (surfaced by the 2026-12-08 CDP audit as `WebSocket connection to 'ws://localhost:8000/api/ws/feed' failed`). Added `websockets` to `backend/requirements.txt` and verified the socket now opens and streams the `connected` telemetry frame.

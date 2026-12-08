@@ -1,13 +1,13 @@
 from fastapi import FastAPI, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, Request
 from fastapi.responses import Response, JSONResponse
 from sqlalchemy.orm import Session
-from typing import Optional, List, Set, Dict, Any
+from typing import Optional, Set, Dict, Any
 from datetime import datetime, timezone
+import asyncio
 import os
 import signal
-import sys
-import asyncio
 import json
+import threading
 import io
 import csv
 
@@ -57,9 +57,23 @@ class ConnectionManager:
 
 manager = ConnectionManager()
 
+# CORS is restricted to known app surfaces (local dashboard + Tauri shells) with
+# an env override for deployments. The previous `allow_origins=["*"]` combined
+# with allow_credentials let any website drive this API with cookies attached.
+# OMNIFEED_ALLOWED_ORIGINS accepts a comma-separated list to extend at deploy time.
+_DEFAULT_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "tauri://localhost",
+    "http://tauri.localhost",
+]
+_allowed_origins = [
+    o.strip() for o in os.environ.get("OMNIFEED_ALLOWED_ORIGINS", "").split(",") if o.strip()
+] or _DEFAULT_ORIGINS
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -187,13 +201,16 @@ def get_sources(db: Session = Depends(get_db)):
     """List all registered news and social feed sources."""
     sources = db.query(models.Source).all()
     if not sources:
-        # Seed and return default catalogue if empty
+        # Seed and return default catalogue if empty.
+        # 2026-12-08 QA audit: the original HN URL pointed at Firebase's JSON API
+        # (the RSS parser chokes on it) and rss.msn.com no longer resolves at all,
+        # so both were replaced with real RSS endpoints (Fox per VISION.md wires).
         defaults = [
             {"name": "Google News", "type": "mainstream", "url": "https://news.google.com/rss"},
             {"name": "Yahoo News", "type": "mainstream", "url": "https://news.yahoo.com/rss"},
-            {"name": "Hacker News", "type": "aggregator", "url": "https://hacker-news.firebaseio.com/v0"},
+            {"name": "Hacker News", "type": "aggregator", "url": "https://hnrss.org/frontpage"},
             {"name": "Reddit (r/news, r/tech)", "type": "social", "url": "https://reddit.com/r/news/.json"},
-            {"name": "MSN News", "type": "mainstream", "url": "https://rss.msn.com"},
+            {"name": "Fox News", "type": "mainstream", "url": "https://feeds.foxnews.com/foxnews/latest"},
         ]
         created = []
         for d in defaults:
@@ -227,6 +244,14 @@ def create_source(source_in: schemas.SourceCreate, db: Session = Depends(get_db)
     """Register a new custom RSS/Atom feed source."""
     if not source_in.name.strip() or not source_in.url.strip():
         raise HTTPException(status_code=400, detail="Name and URL are required.")
+
+    # Subscription-time validation (added 2026-12-08 QA audit): the RSS parser
+    # only understands http(s) fetches, so reject other schemes up front instead
+    # of letting every ingestion cycle log parse errors for them.
+    from urllib.parse import urlparse
+    parsed = urlparse(source_in.url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(status_code=400, detail="URL must be a valid http:// or https:// feed address.")
 
     # Check for existing feed with same URL
     existing = db.query(models.Source).filter(models.Source.url == source_in.url.strip()).first()
@@ -271,13 +296,31 @@ def delete_source(source_id: int, db: Session = Depends(get_db)):
 def probe_single_source(source: models.Source) -> dict:
     import time
     import urllib.request
+    # Non-HTTP transports (firehose listeners like Bluesky Jetstream / Mastodon
+    # streams) legitimately have no pollable URL. Reported as "idle" and kept out
+    # of reachability math so they stop dragging the fleet uptime down.
+    if not (source.url or "").strip():
+        return {
+            "id": source.id,
+            "name": source.name,
+            "url": source.url or "",
+            "status": "idle",
+            "latency_ms": 0.0,
+            "http_code": None
+        }
+    # Bind once: narrows the Optional column type for the type checker and
+    # guarantees every probe/latency record below uses the same trimmed URL.
+    url = (source.url or "").strip()
     start_time = time.time()
     try:
         req = urllib.request.Request(
-            source.url,
+            url,
             headers={"User-Agent": "Omnifeed-HealthCheck/1.0"}
         )
-        with urllib.request.urlopen(req, timeout=4.0) as resp:
+        # 10s budget matches fetch_rss_feed's ingestion timeout: the old 4s
+        # window marked slow-but-alive feeds unreachable (2026-12-08: HN/Reddit
+        # probed at 4-8s under load and were falsely flagged).
+        with urllib.request.urlopen(req, timeout=10.0) as resp:
             status_code = resp.getcode()
             latency = (time.time() - start_time) * 1000.0
             return {
@@ -373,18 +416,26 @@ def get_sources_health_summary(db: Session = Depends(get_db)):
     healthy_count = sum(1 for r in sorted_results if r["status"] == "healthy")
     degraded_count = sum(1 for r in sorted_results if r["status"] == "degraded")
     unreachable_count = sum(1 for r in sorted_results if r["status"] == "unreachable")
+    idle_count = sum(1 for r in sorted_results if r["status"] == "idle")
 
+    # Uptime is computed over HTTP-pollable sources only: idle firehose listeners
+    # have no URL to probe, so counting them as failures understates health.
+    # total_sources still reports the full registry to keep the API contract
+    # (total_sources == len(sources)); pollable_sources exposes the denominator.
     total = len(sorted_results)
-    uptime_pct = round(((healthy_count + (0.5 * degraded_count)) / total) * 100.0, 1) if total > 0 else 100.0
+    pollable = total - idle_count
+    uptime_pct = round(((healthy_count + (0.5 * degraded_count)) / pollable) * 100.0, 1) if pollable > 0 else 100.0
 
     valid_latencies = [r["latency_ms"] for r in sorted_results if r["latency_ms"] > 0]
     avg_latency = round(sum(valid_latencies) / len(valid_latencies), 1) if valid_latencies else 0.0
 
     return {
         "total_sources": total,
+        "pollable_sources": pollable,
         "healthy_count": healthy_count,
         "degraded_count": degraded_count,
         "unreachable_count": unreachable_count,
+        "idle_count": idle_count,
         "uptime_percentage": uptime_pct,
         "average_latency_ms": avg_latency,
         "probed_at": datetime.now(timezone.utc),
@@ -791,8 +842,10 @@ def summarize_topic(topic_id: int, db: Session = Depends(get_db)):
 
     articles = db.query(models.Article).join(models.ArticleTopic).filter(models.ArticleTopic.topic_id == topic_id).all()
     from worker.tasks import generate_ai_summary
-    content_list = [a.raw_content or a.title for a in articles]
-    summary_text = generate_ai_summary(topic.title, content_list)
+    # Total strings end-to-end: legacy rows can hold NULL in either column, and
+    # generate_ai_summary requires list[str] (title must never be None).
+    content_list = [a.raw_content or a.title or "" for a in articles]
+    summary_text = generate_ai_summary(topic.title or "Untitled", content_list)
     topic.summary = summary_text
     db.commit()
     db.refresh(topic)
@@ -997,51 +1050,149 @@ async def set_autopilot_status(payload: dict):
         autopilot_state["interval_seconds"] = max(10, int(payload["interval_seconds"]))
     return {"status": "success", "autopilot": autopilot_state}
 
-@app.post("/api/sync/pipeline")
-async def run_orchestrated_sync_pipeline(db: Session = Depends(get_db)):
-    """
-    Executes an orchestrated end-to-end ingestion and clustering cycle:
-    1. Multi-source ingestion & clustering
-    2. Concurrent feed health diagnostics & latency heartbeat probing
-    3. Live telemetry snapshotting and autopilot cycle counters
-    4. Real-time WebSocket event broadcast
-    """
+# ---------------------------------------------------------------------------
+# Background pipeline job model (v1.0.6)
+# WHY: the orchestrated cycle is synchronous multi-source I/O (~2 min on a
+# 10-source config). As one blocking HTTP call it blew past client fetch
+# timeouts (~90s observed) and let the 60s autopilot interval stack overlapping
+# requests. Jobs turn one long request into start + poll without losing the
+# sync path that scripts and the QA sweep rely on.
+# Thread-safety note: job entries are mutated with single-key dict writes
+# (GIL-atomic); the registry is pruned FIFO, capped at _PIPELINE_JOB_KEEP.
+# ---------------------------------------------------------------------------
+_pipeline_jobs: Dict[str, Dict[str, Any]] = {}
+_PIPELINE_JOB_KEEP = 20
+
+
+def _execute_pipeline_cycle() -> dict:
+    """Run one full ingestion + diagnostics cycle. Shared by the synchronous
+    endpoint and background jobs so exactly one orchestration body exists."""
+    db = database.SessionLocal()
     try:
         from worker.tasks import run_pipeline_standalone
         pipeline_res = run_pipeline_standalone()
 
-        # Probe feed health
+        # Probe feed health (concurrent per-source probing inside)
         health_summary = get_sources_health_summary(db)
 
         # Refresh snapshot
         snapshot = get_live_telemetry_snapshot(db)
 
-        # Update autopilot cycle
+        # Update autopilot cycle counters
         now_iso = datetime.now(timezone.utc).isoformat()
         autopilot_state["last_run"] = now_iso
         autopilot_state["run_count"] += 1
 
-        # Broadcast WebSocket event
-        await manager.broadcast({
-            "event": "pipeline_completed",
+        return {
+            "status": "success",
             "cycle": autopilot_state["run_count"],
             "timestamp": now_iso,
             "pipeline": pipeline_res,
             "health": health_summary,
             "telemetry": snapshot["counts"],
             "overall_sentiment": snapshot["overall_sentiment"],
-            "recent_topics": snapshot["recent_topics"]
-        })
-
-        return {
-            "status": "success",
-            "pipeline": pipeline_res,
-            "health": health_summary,
-            "telemetry": snapshot["counts"],
-            "autopilot": autopilot_state
+            "recent_topics": snapshot["recent_topics"],
+            "autopilot": autopilot_state,
         }
+    finally:
+        db.close()
+
+
+def _pipeline_broadcast_payload(result: dict) -> dict:
+    """Shape the WS event from a cycle result - both paths broadcast identical
+    payloads so the frontend needs only one handler."""
+    return {
+        "event": "pipeline_completed",
+        "cycle": result["cycle"],
+        "timestamp": result["timestamp"],
+        "pipeline": result["pipeline"],
+        "health": result["health"],
+        "telemetry": result["telemetry"],
+        "overall_sentiment": result["overall_sentiment"],
+        "recent_topics": result["recent_topics"],
+    }
+
+
+def _pipeline_job_runner(job_id: str, loop) -> None:
+    """Thread body for background jobs. manager.broadcast is async, so the WS
+    push is marshalled onto the event loop captured at start time. The
+    broadcast is best-effort: a dead/closed loop (e.g. ephemeral TestClient
+    portals, shutdown races) must never flip a successful cycle to failed."""
+    try:
+        result = _execute_pipeline_cycle()
+        _pipeline_jobs[job_id].update(
+            status="completed",
+            finished_at=datetime.now(timezone.utc).isoformat(),
+            result=result,
+        )
+    except Exception as e:
+        # Failure is data, not a crash: record it so pollers see the reason.
+        _pipeline_jobs[job_id].update(
+            status="failed",
+            finished_at=datetime.now(timezone.utc).isoformat(),
+            error=str(e),
+        )
+        return
+
+    # Best-effort WS notification AFTER the job is durably marked completed.
+    # The coroutine is bound to a name first: if the bridge rejects it (closed
+    # loop), it must be closed explicitly or Python warns about a coroutine
+    # that was created but never awaited.
+    coro = manager.broadcast(_pipeline_broadcast_payload(result))
+    try:
+        asyncio.run_coroutine_threadsafe(coro, loop)
+    except Exception as e:
+        coro.close()
+        print(f"pipeline job {job_id}: WS broadcast skipped: {e}")
+
+
+@app.post("/api/sync/pipeline")
+async def run_orchestrated_sync_pipeline():
+    """Synchronous compatibility path: runs the orchestrated cycle inline.
+    Slow by nature (minutes on many sources) - prefer /async for anything
+    user-facing. Returns the same cycle-result shape as background jobs.
+    1. Multi-source ingestion & clustering
+    2. Concurrent feed health diagnostics & latency heartbeat probing
+    3. Live telemetry snapshotting and autopilot cycle counters
+    4. Real-time WebSocket event broadcast
+    """
+    try:
+        result = _execute_pipeline_cycle()
+        await manager.broadcast(_pipeline_broadcast_payload(result))
+        return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/sync/pipeline/async")
+async def start_async_pipeline():
+    """Start the orchestrated cycle as a background job and return immediately.
+    Poll /api/sync/pipeline/jobs/{job_id}; completion also arrives over the
+    /api/ws/feed WebSocket as `pipeline_completed`."""
+    job_id = f"job-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S%f')}"
+    _pipeline_jobs[job_id] = {
+        "job_id": job_id,
+        "status": "running",
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": None,
+        "result": None,
+        "error": None,
+    }
+    # FIFO prune keeps the registry bounded (jobs are diagnostics, not history).
+    while len(_pipeline_jobs) > _PIPELINE_JOB_KEEP:
+        _pipeline_jobs.pop(next(iter(_pipeline_jobs)))
+    loop = asyncio.get_running_loop()
+    threading.Thread(target=_pipeline_job_runner, args=(job_id, loop), daemon=True).start()
+    return {"job_id": job_id, "status": "running", "poll": f"/api/sync/pipeline/jobs/{job_id}"}
+
+
+@app.get("/api/sync/pipeline/jobs/{job_id}")
+def get_pipeline_job(job_id: str):
+    """Poll background pipeline job status/result."""
+    job = _pipeline_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Unknown pipeline job id.")
+    return job
 
 @app.post("/api/system/shutdown")
 def shutdown_system():

@@ -1,5 +1,5 @@
 {
-  "nextId": 6,
+  "nextId": 10,
   "tasks": [
     {
       "id": "1",
@@ -17,49 +17,97 @@
       "id": "2",
       "subject": "Build, test, and verify backend + frontend",
       "description": "Run backend pytest suite (31 tests expected), offline data access script, and Next.js production build. Fix regressions found.",
-      "status": "in_progress",
+      "status": "completed",
       "activeForm": "Building and testing backend + frontend",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796691779071,
-      "updatedAt": 1796691937620
+      "updatedAt": 1796699760814
     },
     {
       "id": "3",
       "subject": "Run app locally and E2E audit via Edge CDP :9222",
       "description": "Start backend (8000) and frontend (3000) at below-normal priority. Attach CDP listeners (Runtime/Log/Network/Page), sweep every route, modal, tool, and API endpoint. Capture console + network errors.",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Running E2E audit via Edge CDP",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796691779086,
-      "updatedAt": 1796691779086
+      "updatedAt": 1796699760858
     },
     {
       "id": "4",
       "subject": "Coordinate secondary audit with Muse.ai side chat",
-      "description": "Dispatch structured audit task to Muse.ai in the relevant chat tab via Edge CDP, collect verbatim telemetry, follow up if superficial.",
+      "description": "BLOCKED on user input: both open Muse.ai threads (\"Debating Bobfilez engine\" thread 1d9321db, pricing-spec thread 8f3e8782) are unrelated to Omnifeed — full-page text search found zero newz/omnifeed mentions, and one thread explicitly says \"not the right lane\". Per the directive's no-pollution rule, nothing was dispatched. Need Robert to name the correct Muse.ai lane (or approve creating one).",
       "status": "pending",
       "activeForm": "Coordinating Muse.ai audit",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796691779100,
-      "updatedAt": 1796691779100
+      "updatedAt": 1796699760983
     },
     {
       "id": "5",
       "subject": "Docs governance, version bump, push, and report",
       "description": "Bump VERSION.md to 1.0.5, sync CHANGELOG/ROADMAP/TODO/MEMORY/HANDOFF/DEPLOY, commit with version in message, push. Produce consolidated status report.",
-      "status": "pending",
+      "status": "completed",
       "activeForm": "Updating docs and pushing",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796691779117,
-      "updatedAt": 1796691779117
+      "updatedAt": 1796699760927
+    },
+    {
+      "id": "6",
+      "subject": "P1: fix feed source rot (7/10 unreachable)",
+      "description": "Fix dead feed URLs: HN source points at JSON API (parsed as RSS → syntax errors), rss.msn.com DNS dead. Update seed defaults in backend, add URL format validation at subscription time if cheap. Verify health improves from 3/10.",
+      "status": "in_progress",
+      "activeForm": "Fixing feed source rot",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796699883693,
+      "updatedAt": 1796700061815
+    },
+    {
+      "id": "7",
+      "subject": "P1: fix swallowed durable write + autopilot toggle desync",
+      "description": "page.tsx ~L745: catch swallows durable IndexedDB annotation write — split mirror (best-effort) from durable write (surface failure). ~L1538: autopilot toggle shows 'enabled' even when settings POST fails — revert toggle + surface error.",
+      "status": "in_progress",
+      "activeForm": "Fixing UI P1s",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796699883728,
+      "updatedAt": 1796700762583
+    },
+    {
+      "id": "8",
+      "subject": "P1: async pipeline job model",
+      "description": "POST /api/sync/pipeline runs ~138s synchronous → client timeouts and overlapping autopilot intervals. Convert to background job with job id + status polling + WS completion event; keep a sync-compat path. Frontend autopilot polls status instead of blocking fetch.",
+      "status": "in_progress",
+      "activeForm": "Building async pipeline job model",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796699883761,
+      "updatedAt": 1796700849115
+    },
+    {
+      "id": "9",
+      "subject": "Verify + release v1.0.6",
+      "description": "Run backend tests + offline suite + production build, re-run API/CDP audit, bump VERSION.md to 1.0.6 with CHANGELOG/ROADMAP/TODO/HANDOFF sync, commit + push.",
+      "status": "pending",
+      "activeForm": "Verifying, bumping to 1.0.6, pushing",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796699883796,
+      "updatedAt": 1796699883796
     }
   ]
 }

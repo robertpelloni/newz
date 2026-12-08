@@ -75,9 +75,14 @@ class OPMLImportResponse(BaseModel):
 
 class SourceHealthSummaryResponse(BaseModel):
     total_sources: int
+    # v1.0.6: idle = non-HTTP sources (firehose listeners) with no URL to probe;
+    # pollable_sources is the denominator actually used for uptime_percentage.
+    # Defaults keep older clients/tests that don't send them working.
+    pollable_sources: int = 0
     healthy_count: int
     degraded_count: int
     unreachable_count: int
+    idle_count: int = 0
     uptime_percentage: float
     average_latency_ms: float
     probed_at: datetime

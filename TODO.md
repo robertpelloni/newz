@@ -1,10 +1,26 @@
 # Granular TODO & Immediate Engineering Backlog
 
 ## High Priority
-- [ ] **P1: `POST /api/sync/pipeline` latency (~138s)**: synchronous multi-source fetch + health probe serially over 10 sources blows past client fetch timeouts (90s observed). Move to background job + polling, or parallelize per-source fetches with per-source timeouts (`backend/main.py` `run_pipeline_stallest()` path). Frontend autopilot interval (60s) can currently overlap requests.
-- [ ] **P1: durable annotation write swallowed at `frontend/src/app/page.tsx` ~L745**: `catch` covers both the localStorage mirror and the IndexedDB `saveBookmarkAnnotationToIndexedDB` await; a failed durable write looks like success. Split mirror (best-effort) from durable write (surface failure to user).
-- [ ] **P1: autopilot toggle state desync at `frontend/src/app/page.tsx` ~L1538**: if the settings POST fails the UI still reports "enabled". Surface the failure and revert the toggle.
-- [ ] **Feed source rot (7/10 unreachable)**: `rss.msn.com` DNS fails, HN source URL `https://hacker-news.firebaseio.com/v0` is a JSON API hit by the RSS parser (syntax error). Fix URLs or replace with `https://hnrss.org/frontpage`; consider per-source health-based auto-disable.
+- [x] **P1: `POST /api/sync/pipeline` latency (~138s)** - mitigated in v1.0.6:
+  async job model (`POST /api/sync/pipeline/async` + job polling), frontend
+  polls instead of one blocking fetch. Remaining: per-source fetch
+  parallelism inside `run_pipeline_standalone()` and an overlap guard so the
+  60s autopilot interval cannot stack concurrent cycles.
+- [x] **P1: durable annotation write swallowed** (`page.tsx` handleSaveAnnotation)
+  - fixed in v1.0.6: mirror vs durable write split; failure surfaces and the
+  editor stays open for retry.
+- [x] **P1: autopilot toggle state desync** (`page.tsx` Autopilot toggle) -
+  fixed in v1.0.6: failed/non-2xx settings POST rolls the toggle back and
+  surfaces the failure.
+- [x] **Feed source rot** - fixed in v1.0.6: HN seed healed to
+  `https://hnrss.org/frontpage`, dead `rss.msn.com` replaced by Fox News,
+  registry rows healed, subscription URLs validated at POST time.
+- [ ] **P2: autopilot overlap guard**: reject/queue a pipeline start while a
+  job is still running (registry knows; add the check in `/async`).
+- [ ] **P2: `Dashboard` component split** (complexity 531, fan-out 258):
+  extract hooks/modules per feature area before adding new UI surface.
+- [ ] **P2: ESLint real config**: `frontend/eslint.config.mjs` is empty so
+  `next lint` checks nothing; add `@next/eslint-plugin-next` + rules.
 - [x] Unify SQLite fallback in `backend/database.py`.
 - [x] Implement `/api/system/status`, `/api/sources`, `/api/sentiment/pulse`, `/api/actions/sync`, and `/api/system/shutdown`.
 - [x] Create multi-source RSS/JSON ingestion pipeline and unsupervised Jaccard clustering.

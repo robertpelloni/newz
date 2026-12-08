@@ -547,10 +547,29 @@ export default function Dashboard() {
     if (isSyncingDelta || isOffline) return;
     setIsSyncingDelta(true);
     try {
-      const res = await fetch(`${API_BASE}/api/sync/pipeline`, { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.autopilot) {
+      // v1.0.6 async job model: start the pipeline as a background job and poll
+      // it, instead of one blocking fetch that exceeded ~90s client timeouts
+      // (the cycle legitimately takes minutes on slow networks).
+      const startRes = await fetch(`${API_BASE}/api/sync/pipeline/async`, { method: "POST" });
+      if (!startRes.ok) throw new Error(`pipeline start failed (HTTP ${startRes.status})`);
+      const { job_id: jobId } = await startRes.json();
+
+      let data: any = null;
+      const deadline = Date.now() + 5 * 60 * 1000; // hard ceiling: a stuck job must not poll forever
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const pollRes = await fetch(`${API_BASE}/api/sync/pipeline/jobs/${jobId}`);
+        if (!pollRes.ok) throw new Error(`pipeline poll failed (HTTP ${pollRes.status})`);
+        const job = await pollRes.json();
+        if (job.status === "completed") {
+          data = job.result;
+          break;
+        }
+        if (job.status === "failed") throw new Error(job.error || "pipeline job failed");
+      }
+      if (!data) throw new Error("pipeline job did not finish within 5 minutes");
+
+      if (data.autopilot) {
           setAutopilotStats({
             runCount: data.autopilot.run_count,
             lastRun: data.autopilot.last_run,
@@ -569,7 +588,6 @@ export default function Dashboard() {
         setTimeout(() => setLiveAlert(null), 3000);
         fetchTopics();
         setLastSyncTime(new Date().toLocaleTimeString());
-      }
     } catch (err: any) {
       console.warn("Autopilot pipeline sync error:", err);
       await recordSyncAuditEntry({
@@ -746,10 +764,20 @@ export default function Dashboard() {
     };
     const updated = { ...bookmarkAnnotations, [topicId]: annotation };
     setBookmarkAnnotations(updated);
+    // localStorage mirror is best-effort (quota/private-mode failures are
+    // tolerable: IndexedDB below is the durable copy).
     try {
       localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(updated));
+    } catch (_) { /* mirror only - durability is handled below */ }
+    try {
       await saveBookmarkAnnotationToIndexedDB(annotation);
-    } catch (_) { /* TODO(p1): this also swallows the durable IndexedDB annotation write - surface that failure to the user */ }
+    } catch (_) {
+      // Durable write failed: do NOT claim success. Keep the editor open so
+      // the user can retry instead of silently losing the note on reload.
+      setLiveAlert("Annotation NOT saved to the offline vault - press Save to retry before reloading.");
+      setTimeout(() => setLiveAlert(null), 6000);
+      return;
+    }
     setEditingAnnotationTopicId(null);
     setAnnotationNoteInput("");
     setAnnotationTagsInput("");
@@ -1530,19 +1558,29 @@ export default function Dashboard() {
           <button
             onClick={async () => {
               const nextState = !autopilotEnabled;
+              const prevState = autopilotEnabled;
               setAutopilotEnabled(nextState);
               try {
-                await fetch(`${API_BASE}/api/settings/autopilot`, {
+                const res = await fetch(`${API_BASE}/api/settings/autopilot`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ enabled: nextState, interval_seconds: 60 }),
                 });
+                // A non-2xx response used to fall through to the success path,
+                // leaving the toggle claiming "enabled" while the backend had
+                // refused the setting.
+                if (!res.ok) throw new Error(`settings update failed (HTTP ${res.status})`);
                 if (nextState) {
                   triggerOrchestratedPipelineSync();
                 }
                 setLiveAlert(nextState ? "Autopilot automated background ingestion enabled." : "Autopilot paused.");
                 setTimeout(() => setLiveAlert(null), 3000);
-              } catch (_) { /* TODO(p1): the settings POST failure is silent - the toggle can claim 'enabled' while the backend refused */ }
+              } catch (_) {
+                // Roll back the optimistic toggle so UI state matches backend state.
+                setAutopilotEnabled(prevState);
+                setLiveAlert(nextState ? "Autopilot could NOT be enabled - the backend refused the settings update." : "Autopilot pause request failed - it may still be running.");
+                setTimeout(() => setLiveAlert(null), 6000);
+              }
             }}
             title={autopilotEnabled ? `Autopilot Active (${autopilotStats.runCount} cycles completed): Background pipeline running automatically` : "Enable Autopilot: Automatically ingest feeds and stream deltas"}
             className={`px-2.5 py-1.5 text-xs font-semibold rounded border transition flex items-center space-x-1.5 ${
