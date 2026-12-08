@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useAudioAlerts } from "../hooks/useAudioAlerts";
 import {
   saveTopicsToIndexedDB,
   getTopicsFromIndexedDB,
@@ -135,10 +136,19 @@ export default function Dashboard() {
   const [showOnlyBookmarks, setShowOnlyBookmarks] = useState<boolean>(false);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [platformName, setPlatformName] = useState<string>("Web");
-  const [audioAlertsEnabled, setAudioAlertsEnabled] = useState<boolean>(false);
-  const [audioVolume, setAudioVolume] = useState<number>(0.5);
-  const [alertTone, setAlertTone] = useState<"chime" | "radar" | "sonar">("chime");
-  const [showAudioSettings, setShowAudioSettings] = useState<boolean>(false);
+  // Audio alert subsystem: tone synthesis + volume/tone preference state and
+  // persistence (see useAudioAlerts for why it lives in its own hook).
+  const {
+    audioAlertsEnabled,
+    setAudioAlertsEnabled,
+    audioVolume,
+    setVolume,
+    alertTone,
+    setTone,
+    showAudioSettings,
+    setShowAudioSettings,
+    playChime,
+  } = useAudioAlerts();
   const [autopilotEnabled, setAutopilotEnabled] = useState<boolean>(false);
   const [autopilotStats, setAutopilotStats] = useState<{ runCount: number; lastRun: string | null }>({
     runCount: 0,
@@ -203,60 +213,6 @@ export default function Dashboard() {
 
   const categories = ["All", "General", "Technology", "Business", "Politics", "Science", "Entertainment"];
 
-  const playChime = (toneOverride?: "chime" | "radar" | "sonar", volumeOverride?: number) => {
-    try {
-      if (typeof window === "undefined") return;
-      // SAFETY: webkitAudioContext is Apple's prefixed pre-standard constructor;
-      // it is absent on the Window type but is the same AudioContext API surface,
-      // and is only reached when the unprefixed constructor is missing.
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      const selectedTone = toneOverride || alertTone;
-      const effectiveVolume = typeof volumeOverride === "number" ? volumeOverride : audioVolume;
-      const baseGain = Math.max(0.01, effectiveVolume * 0.15);
-
-      if (selectedTone === "radar") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(440, ctx.currentTime); // A4
-        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.08); // E5
-        osc.frequency.setValueAtTime(880, ctx.currentTime + 0.16); // A5
-        gain.gain.setValueAtTime(baseGain, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.35);
-      } else if (selectedTone === "sonar") {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(783.99, ctx.currentTime); // G5
-        osc.frequency.exponentialRampToValueAtTime(392.00, ctx.currentTime + 0.3); // G4 drop
-        gain.gain.setValueAtTime(baseGain * 1.2, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.4);
-      } else {
-        // Classic pleasant chime
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.15); // A5
-        gain.gain.setValueAtTime(baseGain, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.3);
-      }
-    } catch {
-      // AudioContext unavailable or blocked by browser policy
-    }
-  };
-
   // Register PWA service worker, online/offline listener, offline sync replay, and load bookmarks
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -279,18 +235,6 @@ export default function Dashboard() {
 
       setIsOffline(!navigator.onLine);
 
-      // Load saved audio preferences
-      try {
-        const savedVol = localStorage.getItem("omnifeed_audio_volume");
-        if (savedVol !== null) {
-          const parsed = parseFloat(savedVol);
-          if (!isNaN(parsed) && parsed >= 0 && parsed <= 1) setAudioVolume(parsed);
-        }
-        const savedTone = localStorage.getItem("omnifeed_alert_tone");
-        if (savedTone === "chime" || savedTone === "radar" || savedTone === "sonar") {
-          setAlertTone(savedTone);
-        }
-      } catch (_) { /* cosmetic preference only; the default alert tone applies if storage is unavailable (private mode, quota) */ }
 
       // Check pending offline sync actions queue
       const checkSyncQueue = async () => {
@@ -1650,9 +1594,10 @@ export default function Dashboard() {
                     step="0.05"
                     value={audioVolume}
                     onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      setAudioVolume(val);
-                      localStorage.setItem("omnifeed_audio_volume", val.toString());
+                      // Persistence is folded into useAudioAlerts.setVolume
+                      // (guarded best-effort mirror) so the UI holds no
+                      // storage policy of its own.
+                      setVolume(parseFloat(e.target.value));
                     }}
                     className="w-full accent-cyan-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg appearance-none"
                   />
@@ -1665,8 +1610,8 @@ export default function Dashboard() {
                       <button
                         key={t}
                         onClick={() => {
-                          setAlertTone(t);
-                          localStorage.setItem("omnifeed_alert_tone", t);
+                          // setTone persists; playChime previews the pick.
+                          setTone(t);
                           playChime(t);
                         }}
                         className={`px-2 py-1 text-[10px] font-bold uppercase rounded border transition ${
