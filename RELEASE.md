@@ -1,4 +1,4 @@
 # Omnifeed Release Instructions
 
-- **Current Version:** 1.0.16
+- **Current Version:** 1.0.17
 - **Release Date:** 2026-12-08

@@ -1263,6 +1263,7 @@ export default function Dashboard() {
                 <div className="flex items-center justify-between text-xs font-bold text-slate-200">
                   <span>Audio Alert Preferences</span>
                   <button
+                    title="Close audio alert settings panel"
                     onClick={() => setShowAudioSettings(false)}
                     className="text-slate-400 hover:text-white"
                   >
@@ -1296,6 +1297,7 @@ export default function Dashboard() {
                   <div className="grid grid-cols-3 gap-1">
                     {(["chime", "radar", "sonar"] as const).map((t) => (
                       <button
+                        title={`Select ${t} as the alert tone (previews immediately)`}
                         key={t}
                         onClick={() => {
                           // setTone persists; playChime previews the pick.
@@ -1316,6 +1318,7 @@ export default function Dashboard() {
 
                 <div className="pt-1 border-t border-slate-800 flex justify-between items-center">
                   <button
+                    title="Play the selected tone once at the configured volume"
                     onClick={() => playChime()}
                     className="w-full px-2 py-1 text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded transition flex items-center justify-center space-x-1"
                   >
@@ -1396,6 +1399,7 @@ export default function Dashboard() {
                 <div className="py-1">
                   <div className="px-3 py-1 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Feed Topics</div>
                   <button
+                    title="Download every topic cluster and its articles as a JSON file"
                     onClick={() => handleExport("json")}
                     className="w-full text-left px-3 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-cyan-400 transition"
                   >
@@ -1409,6 +1413,7 @@ export default function Dashboard() {
                     Export with Articles (JSON)
                   </button>
                   <button
+                    title="Download every topic cluster as CSV for spreadsheet analysis"
                     onClick={() => handleExport("csv")}
                     className="w-full text-left px-3 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-cyan-400 transition"
                   >
@@ -1418,12 +1423,14 @@ export default function Dashboard() {
                 <div className="py-1">
                   <div className="px-3 py-1 text-[10px] font-semibold text-amber-500 uppercase tracking-wider">★ Reading List</div>
                   <button
+                    title="Download your reading list with annotations as a Markdown document"
                     onClick={() => handleExportBookmarks("markdown")}
                     className="w-full text-left px-3 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-amber-400 transition"
                   >
                     Export Bookmarks (MD)
                   </button>
                   <button
+                    title="Download your reading list with annotations as JSON for backup or re-import"
                     onClick={() => handleExportBookmarks("json")}
                     className="w-full text-left px-3 py-1.5 text-slate-300 hover:bg-slate-800 hover:text-amber-400 transition"
                   >
@@ -1586,6 +1593,7 @@ export default function Dashboard() {
             </button>
             {categories.map((cat) => (
               <button
+                title={`Filter the stream to ${cat} stories`}
                 key={cat}
                 onClick={() => {
                   setActiveCategory(cat);
@@ -1610,6 +1618,7 @@ export default function Dashboard() {
                 Filter Tags:
               </span>
               <button
+                title="Show bookmarks from every tag"
                 type="button"
                 onClick={() => setActiveBookmarkTagFilter(null)}
                 className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
@@ -1626,6 +1635,7 @@ export default function Dashboard() {
                 )
               ).map((tag) => (
                 <button
+                  title={`Filter bookmarks by the #${tag} tag`}
                   key={tag}
                   type="button"
                   onClick={() =>
@@ -1680,6 +1690,7 @@ export default function Dashboard() {
             {totalPages > 1 && (
               <div className="flex items-center space-x-2 text-xs">
                 <button
+                  title="Previous page of the topic list"
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={page <= 1}
                   className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded disabled:opacity-30 disabled:pointer-events-none transition"
@@ -1690,6 +1701,7 @@ export default function Dashboard() {
                   Page <strong className="text-slate-200">{page}</strong> of <strong className="text-slate-200">{totalPages}</strong>
                 </span>
                 <button
+                  title="Next page of the topic list"
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   disabled={page >= totalPages}
                   className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded disabled:opacity-30 disabled:pointer-events-none transition"
@@ -1847,6 +1859,7 @@ export default function Dashboard() {
           {totalPages > 1 && (
             <div className="flex justify-center items-center space-x-2 pt-4 text-xs">
               <button
+                title="Previous page of the topic list"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1}
                 className="px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-cyan-600 text-slate-300 rounded-lg disabled:opacity-30 disabled:pointer-events-none transition"
@@ -1855,6 +1868,7 @@ export default function Dashboard() {
               </button>
               {Array.from({ length: totalPages }, (_, i) => i + 1).map((num) => (
                 <button
+                  title={`Go to page ${num}`}
                   key={num}
                   onClick={() => setPage(num)}
                   className={`w-8 h-8 rounded-lg font-medium transition ${page === num ? "bg-cyan-600 text-white" : "bg-slate-900 border border-slate-800 text-slate-400 hover:text-white hover:border-slate-700"}`}
@@ -1863,6 +1877,7 @@ export default function Dashboard() {
                 </button>
               ))}
               <button
+                title="Next page of the topic list"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
                 className="px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-cyan-600 text-slate-300 rounded-lg disabled:opacity-30 disabled:pointer-events-none transition"
@@ -1879,6 +1894,7 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-6 shadow-2xl relative my-8">
             <button
+              title="Close the topic detail panel"
               onClick={() => setSelectedTopicId(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-lg bg-slate-800/60 hover:bg-slate-800 transition text-xs"
             >
@@ -1893,6 +1909,7 @@ export default function Dashboard() {
                       {topicDetail.topic.category}
                     </span>
                     <button
+                      title="Bookmark or unbookmark this topic for offline reading"
                       onClick={() => toggleBookmark(topicDetail.topic.id)}
                       className={`text-xs px-2.5 py-0.5 rounded border transition flex items-center space-x-1 ${
                         bookmarkedIds.includes(topicDetail.topic.id)
@@ -1904,6 +1921,7 @@ export default function Dashboard() {
                     </button>
                     {bookmarkedIds.includes(topicDetail.topic.id) && (
                       <button
+                        title="Edit your note on this topic"
                         type="button"
                         onClick={() => {
                           const current = bookmarkAnnotations[topicDetail.topic.id];
@@ -1943,6 +1961,7 @@ export default function Dashboard() {
                         />
                         <div className="flex justify-end space-x-2 pt-1">
                           <button
+                            title="Discard note changes and close the editor"
                             type="button"
                             onClick={() => setEditingAnnotationTopicId(null)}
                             className="px-2 py-1 text-[11px] text-slate-400 hover:text-white transition"
@@ -1950,6 +1969,7 @@ export default function Dashboard() {
                             Cancel
                           </button>
                           <button
+                            title="Save this note to the offline vault"
                             type="button"
                             onClick={() => handleSaveAnnotation(topicDetail.topic.id)}
                             className="px-2.5 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded transition"
@@ -1986,6 +2006,7 @@ export default function Dashboard() {
                         ✨ Synthesized Intelligence
                       </span>
                       <button
+                        title="Generate a multi-source synthesis of this topic (uses the local LLM when available)"
                         onClick={handleSummarize}
                         disabled={isSummarizing}
                         className="px-2 py-0.5 text-[10px] font-semibold bg-cyan-950 text-cyan-300 border border-cyan-800 hover:bg-cyan-900 rounded transition disabled:opacity-50"
@@ -2008,6 +2029,7 @@ export default function Dashboard() {
                       </h4>
                       {selectedEntityFilter && (
                         <button
+                          title="Remove the active entity filter and show all events"
                           type="button"
                           onClick={() => setSelectedEntityFilter(null)}
                           className="text-[10px] text-cyan-400 hover:text-cyan-300 transition"
@@ -2049,6 +2071,7 @@ export default function Dashboard() {
                       </h4>
                       <div className="flex items-center space-x-1.5 text-[10px]">
                         <button
+                          title="Toggle timeline order between oldest-first and newest-first"
                           type="button"
                           onClick={() => setTimelineOrder(timelineOrder === "asc" ? "desc" : "asc")}
                           className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 transition"
@@ -2185,6 +2208,7 @@ export default function Dashboard() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
           <div className="relative w-full max-w-xl bg-slate-900 border border-cyan-800/80 rounded-xl p-6 shadow-2xl space-y-6">
             <button
+              title="Close the offline cache panel"
               onClick={() => setShowOfflineModal(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white transition"
             >
@@ -2364,6 +2388,7 @@ export default function Dashboard() {
                 </button>
 
                 <label className="px-3 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/80 rounded transition flex items-center space-x-1.5 cursor-pointer">
+                  title="Import a previously exported JSON vault: restores topics, bookmarks, notes, feeds, and queued sync actions"
                   <span>📥 Import Vault</span>
                   <input
                     type="file"
@@ -2545,6 +2570,7 @@ export default function Dashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">
+                    title="Display name for the feed as it appears in the source list"
                     Feed Name / Publication
                   </label>
                   <input
@@ -2557,6 +2583,7 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">
+                    title="Category used for grouping and sentiment cross-referencing"
                     Feed Type
                   </label>
                   <select
@@ -2575,6 +2602,7 @@ export default function Dashboard() {
               </div>
               <div>
                 <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">
+                  title="RSS or Atom URL of the feed; leave empty for non-HTTP listeners (firehose sources)"
                   RSS / Atom Feed URL
                 </label>
                 <input

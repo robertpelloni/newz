@@ -2,6 +2,13 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.17] - 2026-12-08
+
+### Added
+
+- **Tooltip coverage completed across every interactive control** (dashboard UI audit, directive Section 1): a brace-depth JSX scan found 28 of 48 `<button>`/`<label>` elements without `title=`/`aria-label` — every one now carries a descriptive tooltip (tone pickers, export menu items, pagination, modal close/annotation controls, entity-filter chips, timeline toggle, vault import, feed form fields). Icon-only controls (📝 note editor, ✕ closers) included.
+- Verified live in the rendered DOM across base view + export menu + audio panel + topic modal (including the bookmarked-only note button), 67 titled elements total.
+
 ## [1.0.16] - 2026-12-08
 
 ### Added
