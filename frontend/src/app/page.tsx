@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useAudioAlerts } from "../hooks/useAudioAlerts";
+import { useBookmarks } from "../hooks/useBookmarks";
 import {
   saveTopicsToIndexedDB,
   getTopicsFromIndexedDB,
@@ -9,13 +10,10 @@ import {
   getTopicDetailFromIndexedDB,
   saveSourcesToIndexedDB,
   getSourcesFromIndexedDB,
-  saveBookmarkAnnotationToIndexedDB,
   getBookmarkAnnotationsFromIndexedDB,
-  deleteBookmarkAnnotationFromIndexedDB,
   clearOfflineIndexedDB,
   getOfflineStorageMetrics,
   importOfflineVault,
-  saveBookmarksToIndexedDB,
   getBookmarksFromIndexedDB,
   saveSyncQueueToIndexedDB,
   getSyncQueueFromIndexedDB,
@@ -132,8 +130,6 @@ export default function Dashboard() {
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalTopics, setTotalTopics] = useState<number>(0);
   const [isOffline, setIsOffline] = useState<boolean>(false);
-  const [bookmarkedIds, setBookmarkedIds] = useState<number[]>([]);
-  const [showOnlyBookmarks, setShowOnlyBookmarks] = useState<boolean>(false);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [platformName, setPlatformName] = useState<string>("Web");
   // Audio alert subsystem: tone synthesis + volume/tone preference state and
@@ -149,6 +145,29 @@ export default function Dashboard() {
     setShowAudioSettings,
     playChime,
   } = useAudioAlerts();
+
+  // Reading list + annotation vault (see useBookmarks for the persistence
+  // contract that used to be copy-pasted inline).
+  const {
+    bookmarkedIds,
+    setBookmarkedIds,
+    showOnlyBookmarks,
+    setShowOnlyBookmarks,
+    bookmarkAnnotations,
+    setBookmarkAnnotations,
+    activeBookmarkTagFilter,
+    setActiveBookmarkTagFilter,
+    editingAnnotationTopicId,
+    setEditingAnnotationTopicId,
+    annotationNoteInput,
+    setAnnotationNoteInput,
+    annotationTagsInput,
+    setAnnotationTagsInput,
+    toggleBookmark,
+    handleBatchBookmarkVisible,
+    handleBatchUnbookmarkVisible,
+    handleSaveAnnotation,
+  } = useBookmarks({ topics, onAlert: setLiveAlert });
   const [autopilotEnabled, setAutopilotEnabled] = useState<boolean>(false);
   const [autopilotStats, setAutopilotStats] = useState<{ runCount: number; lastRun: string | null }>({
     runCount: 0,
@@ -204,12 +223,6 @@ export default function Dashboard() {
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
   const [showSyncAuditHistory, setShowSyncAuditHistory] = useState<boolean>(false);
 
-  // Bookmark Annotation & Tag State
-  const [bookmarkAnnotations, setBookmarkAnnotations] = useState<Record<number, BookmarkAnnotation>>({});
-  const [activeBookmarkTagFilter, setActiveBookmarkTagFilter] = useState<string | null>(null);
-  const [editingAnnotationTopicId, setEditingAnnotationTopicId] = useState<number | null>(null);
-  const [annotationNoteInput, setAnnotationNoteInput] = useState<string>("");
-  const [annotationTagsInput, setAnnotationTagsInput] = useState<string>("");
 
   const categories = ["All", "General", "Technology", "Business", "Politics", "Science", "Entertainment"];
 
@@ -350,46 +363,6 @@ export default function Dashboard() {
       const handleOffline = () => setIsOffline(true);
       window.addEventListener("online", handleOnline);
       window.addEventListener("offline", handleOffline);
-
-      try {
-        const saved = localStorage.getItem("omnifeed_bookmarks");
-        if (saved) {
-          setBookmarkedIds(JSON.parse(saved));
-        } else {
-          getBookmarksFromIndexedDB().then((ids) => {
-            if (ids && ids.length > 0) {
-              setBookmarkedIds(ids);
-              try {
-                localStorage.setItem("omnifeed_bookmarks", JSON.stringify(ids));
-              } catch (_) { /* best-effort mirror of the bookmark set; the IndexedDB write above is the durable copy */ }
-            }
-          }).catch(() => {});
-        }
-
-        // Load bookmark annotations
-        const savedNotes = localStorage.getItem("omnifeed_bookmark_annotations");
-        if (savedNotes) {
-          try {
-            setBookmarkAnnotations(JSON.parse(savedNotes));
-          } catch (_) { /* corrupt cache entry is dropped and rebuilt from IndexedDB on next load rather than crashing mount */ }
-        } else {
-          getBookmarkAnnotationsFromIndexedDB().then((notes) => {
-            if (notes && Object.keys(notes).length > 0) {
-              setBookmarkAnnotations(notes);
-              try {
-                localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(notes));
-              } catch (_) { /* annotation mirror is reconstructible; durable copy lives in IndexedDB */ }
-            }
-          }).catch(() => {});
-        }
-      } catch (_) {
-        getBookmarksFromIndexedDB().then((ids) => {
-          if (ids && ids.length > 0) setBookmarkedIds(ids);
-        }).catch(() => {});
-        getBookmarkAnnotationsFromIndexedDB().then((notes) => {
-          if (notes) setBookmarkAnnotations(notes);
-        }).catch(() => {});
-      }
 
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker
@@ -544,71 +517,6 @@ export default function Dashboard() {
       setIsSyncingDelta(false);
     }
   };
-
-  const toggleBookmark = (id: number, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
-    setBookmarkedIds((prev) => {
-      const isRemoving = prev.includes(id);
-      const updated = isRemoving ? prev.filter((item) => item !== id) : [...prev, id];
-      try {
-        localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
-        saveBookmarksToIndexedDB(updated).catch(() => {});
-        if (isRemoving) {
-          deleteBookmarkAnnotationFromIndexedDB(id).catch(() => {});
-          setBookmarkAnnotations((notes) => {
-            const copy = { ...notes };
-            delete copy[id];
-            try {
-              localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(copy));
-            } catch (_) { /* mirror write only; the delete already landed in IndexedDB state */ }
-            return copy;
-          });
-        }
-      } catch (_) { /* nested mirror write; a quota failure here must not abort the whole annotation delete */ }
-      return updated;
-    });
-  };
-
-  const handleBatchBookmarkVisible = () => {
-    const visibleTopics = showOnlyBookmarks
-      ? topics.filter((t) => bookmarkedIds.includes(t.id))
-      : topics;
-    if (visibleTopics.length === 0) return;
-
-    setBookmarkedIds((prev) => {
-      const set = new Set(prev);
-      visibleTopics.forEach((t) => set.add(t.id));
-      const updated = Array.from(set);
-      try {
-        localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
-        saveBookmarksToIndexedDB(updated).catch(() => {});
-      } catch (_) { /* bulk bookmark mirror; IndexedDB save is queued alongside and handles durability */ }
-      setLiveAlert(`Bookmarked all ${visibleTopics.length} visible topics to offline vault!`);
-      return updated;
-    });
-  };
-
-  const handleBatchUnbookmarkVisible = () => {
-    const visibleTopics = showOnlyBookmarks
-      ? topics.filter((t) => bookmarkedIds.includes(t.id))
-      : topics;
-    if (visibleTopics.length === 0) return;
-
-    const visibleIds = new Set(visibleTopics.map((t) => t.id));
-    setBookmarkedIds((prev) => {
-      const updated = prev.filter((id) => !visibleIds.has(id));
-      try {
-        localStorage.setItem("omnifeed_bookmarks", JSON.stringify(updated));
-        saveBookmarksToIndexedDB(updated).catch(() => {});
-        visibleIds.forEach((id) => {
-          deleteBookmarkAnnotationFromIndexedDB(id).catch(() => {});
-        });
-      } catch (_) { /* bulk unbookmark mirror; per-item IndexedDB deletes below are the durable path */ }
-      setLiveAlert(`Cleared ${visibleTopics.length} visible topics from reading list.`);
-      return updated;
-    });
-  };
-
   // Global Keyboard Shortcuts Listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -694,41 +602,6 @@ export default function Dashboard() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [topics, page, totalPages, selectedTopicId, focusedTopicIndex, showShortcutsModal, showFeedsModal, showOfflineModal, showExportMenu]);
-
-  const handleSaveAnnotation = async (topicId: number) => {
-    const rawTags = annotationTagsInput
-      .split(/[,\s]+/)
-      .map((t) => t.trim().replace(/^#/, ""))
-      .filter((t) => t.length > 0);
-    const annotation: BookmarkAnnotation = {
-      topic_id: topicId,
-      note: annotationNoteInput.trim(),
-      tags: Array.from(new Set(rawTags)),
-      updated_at: new Date().toISOString(),
-    };
-    const updated = { ...bookmarkAnnotations, [topicId]: annotation };
-    setBookmarkAnnotations(updated);
-    // localStorage mirror is best-effort (quota/private-mode failures are
-    // tolerable: IndexedDB below is the durable copy).
-    try {
-      localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(updated));
-    } catch (_) { /* mirror only - durability is handled below */ }
-    try {
-      await saveBookmarkAnnotationToIndexedDB(annotation);
-    } catch (_) {
-      // Durable write failed: do NOT claim success. Keep the editor open so
-      // the user can retry instead of silently losing the note on reload.
-      setLiveAlert("Annotation NOT saved to the offline vault - press Save to retry before reloading.");
-      setTimeout(() => setLiveAlert(null), 6000);
-      return;
-    }
-    setEditingAnnotationTopicId(null);
-    setAnnotationNoteInput("");
-    setAnnotationTagsInput("");
-    setLiveAlert("Bookmark annotation saved successfully.");
-    setTimeout(() => setLiveAlert(null), 3000);
-  };
-
   // Fetch initial telemetry and pulse + resilient live WebSocket connection with exponential backoff
   useEffect(() => {
     fetchSystemData();
@@ -1381,6 +1254,14 @@ export default function Dashboard() {
     if (activeCategory !== "All") url.searchParams.append("category", activeCategory);
     if (searchQuery.trim()) url.searchParams.append("q", searchQuery.trim());
     if (includeArticles) url.searchParams.append("include_articles", "true");
+    // SAFETY (open-redirect guard): the destination origin is fixed to API_BASE
+    // at build time and user filter text only ever lands in encoded query
+    // values, so this is our own export endpoint, never arbitrary navigation.
+    // Assert the origin anyway: fail closed so a future refactor cannot
+    // silently turn the export download into an open redirect.
+    if (url.origin !== new URL(API_BASE).origin) {
+      throw new Error(`export URL escaped the API origin: ${url.origin}`);
+    }
     window.open(url.toString(), "_blank");
   };
 
