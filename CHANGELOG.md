@@ -2,6 +2,17 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.16] - 2026-12-08
+
+### Added
+
+- **Windows installer bundling wired end-to-end**: `npm run tauri:bundle` runs the web export + `tauri build` via `@tauri-apps/cli@^2` (now a devDependency — no global `cargo install tauri-cli` needed), producing NSIS `Omnifeed_<ver>_x64-setup.exe` and MSI `Omnifeed_<ver>_x64_en-US.msi` in `src-tauri/target/release/bundle/`.
+- DEPLOY.md updated with the real build commands (`tauri:build` = exe only, `tauri:bundle` = exe + installers).
+
+### Fixed
+
+- **"Couldn't find a .ico icon" bundle failure**: `bundle.icon` listed only PNGs while Windows NSIS/WIX requires a `.ico` entry — `icons/icon.ico` existed but wasn't listed. Added to the array.
+
 ## [1.0.15] - 2026-12-08
 
 ### Fixed

@@ -9,7 +9,8 @@
     "lint": "next lint",
     "tauri:dev": "cargo run --manifest-path src-tauri/Cargo.toml",
     "build:tauri-web": "node scripts/build-tauri-web.mjs",
-    "tauri:build": "npm run build:tauri-web && cargo build --release --manifest-path src-tauri/Cargo.toml"
+    "tauri:build": "npm run build:tauri-web && cargo build --release --manifest-path src-tauri/Cargo.toml",
+    "tauri:bundle": "tauri build"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.4",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

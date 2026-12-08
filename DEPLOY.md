@@ -48,9 +48,17 @@ This script:
 To compile or run the native desktop shell embedding the frontend:
 ```bash
 cd frontend
-npm run tauri:dev   # For live development with native window
-npm run tauri:build # For release binaries
+npm run tauri:dev    # For live development with native window
+npm run tauri:build  # Release exe only (src-tauri/target/release/omnifeed.exe)
+npm run tauri:bundle # Release exe + Windows installers (NSIS setup + MSI)
 ```
+- `tauri:bundle` runs the static web export first (`build:tauri-web`, which syncs
+  it into `out/`), then `tauri build` for the bundles in
+  `src-tauri/target/release/bundle/{nsis,msi}/`.
+- Windows bundling requires `icons/icon.ico` to be listed in `bundle.icon`
+  (v1.0.16 fix — the PNG-only array failed with "Couldn't find a .ico icon").
+- The Tauri CLI lives in devDependencies (`@tauri-apps/cli@^2`); no global
+  install or `cargo install tauri-cli` is needed.
 
 ### 3. Offline Architecture & Sync Mechanics
 - **API Cache Layer:** `sw.js` caches all `/api/` GET requests using a Network-First, Cache-Fallback strategy into bucket `omnifeed-api-v3`.
