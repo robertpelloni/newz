@@ -1,5 +1,24 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (v1.0.10 - Decomposition Complete + Autopilot Cadence Fix)
+Sixth cycle; extracted `useSyncEngine` (~330 lines: offline queue replay,
+delta sync, pipeline jobs, 60s cadence) - decomposition DONE (three hooks:
+useAudioAlerts, useBookmarks, useSyncEngine; Dashboard 2183 -> ~1830 lines).
+`API_BASE` consolidated into `frontend/src/utils/apiBase.ts`.
+
+Two real bugs found by doing the work:
+1. **Autopilot cadence bug**: the 60s sync interval lived in a `[]`-deps
+effect, so `autopilotEnabled`/`isOffline` were frozen at mount values -
+toggling Autopilot never switched the interval from delta sync to pipeline
+orchestration. Fixed by owning the cadence in useSyncEngine with those values
+as real dependencies.
+2. **THREE verbatim copies of the queue replay loop** (mount effect, Replay
+button JSX, canonical) - now one, which refreshes both metrics and audit.
+3. (Self-inflicted, caught pre-release by lint `no-use-before-define`): the
+hook call initially referenced state declared later in the body (TDZ white
+screen). Hook calls must sit BELOW the full state block when they consume
+state values directly in their opts object.
+
 ## Session Summary (v1.0.9 - Dashboard Decomposition Steps 1-2)
 Fifth cycle; extracted `useAudioAlerts` (~80 lines) and `useBookmarks` (~180
 lines: reading list + annotation vault + mount restore) from the 2183-line

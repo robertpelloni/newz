@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.10] - 2026-12-08
+### Changed
+- **Dashboard decomposition step 3 (final)**: extracted `useSyncEngine` (~330 lines: offline queue bookkeeping + replay, incremental delta sync, orchestrated pipeline job, 60s cadence). Dashboard() is down from 2183 to ~1830 lines across the three extractions; `API_BASE` now lives once in `frontend/src/utils/apiBase.ts`.
+- **Redundant code paths combined**: the offline queue replay existed as THREE verbatim copies (mount effect, Replay button JSX, and the canonical path). One canonical `replayOfflineQueue` remains and now refreshes BOTH metrics and audit history after draining (each old copy refreshed only one).
+
+### Fixed
+- **Autopilot cadence bug**: the 60s sync interval lived in an effect with `[]` deps, so `autopilotEnabled`/`isOffline` were frozen at their mount values - toggling Autopilot never changed what the interval did (it fired delta syncs forever). The cadence now lives in `useSyncEngine` tracking those values as real dependencies.
+- A temporal-dead-zone wiring bug in the extraction itself (hook call referencing later-declared state) was caught by lint before release and the hook relocated below the state block.
+
+### Verified
+- Offline suite 9/9 green post-extraction (queue accumulation, replay modal, vault import exercise the consolidated path); eslint exit 0; next build clean.
+
 ## [1.0.9] - 2026-12-08
 ### Changed
 - **Dashboard decomposition steps 1-2**: extracted `useAudioAlerts` (~80 lines: tone synthesis, preference state + persistence) and `useBookmarks` (~180 lines: reading list, annotation vault, 4 callbacks, the mount-restore block) into `frontend/src/hooks/`. Dashboard() is down from 2183 to ~1900 lines; the persistence contract that was copy-pasted 8x is now documented once per hook.

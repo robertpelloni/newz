@@ -21,9 +21,9 @@
 - [x] **P2: pipeline fetch parallelism** - done in v1.0.7: ThreadPoolExecutor
   across sources (persistence stays serial/order-stable). Live cycle time
   138s -> 44s.
-- [ ] **P2: `Dashboard` component split** (was complexity 531): steps 1-2 done
-  in v1.0.9 (`useAudioAlerts`, `useBookmarks`); remaining: extract the sync
-  engine (delta sync / pipeline trigger / queue replay) before new UI work.
+- [x] **P2: `Dashboard` component split** - done (v1.0.9-v1.0.10):
+  `useAudioAlerts`, `useBookmarks`, `useSyncEngine` extracted (2183 -> ~1830
+  lines); TODO revisit if new UI work grows the file again.
 - [x] **P2: ESLint real config** - done in v1.0.7: flat config with
   @typescript-eslint/parser + @next/eslint-plugin-next + bug-class core rules;
   9 findings fixed at source; lint green (exit 0).

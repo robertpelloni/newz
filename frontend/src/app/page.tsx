@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { useAudioAlerts } from "../hooks/useAudioAlerts";
 import { useBookmarks } from "../hooks/useBookmarks";
+import { useSyncEngine } from "../hooks/useSyncEngine";
+import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
   getTopicsFromIndexedDB,
@@ -28,7 +30,10 @@ import {
   SyncQueueAction,
 } from "../utils/offlineStore";
 
-interface Topic {
+// Exported: shared UI data shapes (useSyncEngine and future hooks type
+// against them; type-only imports erase at compile time so there is no
+// runtime cycle with the hook modules).
+export interface Topic {
   id: number;
   title: string;
   summary: string;
@@ -41,7 +46,7 @@ interface Topic {
   is_breaking?: boolean;
 }
 
-interface SystemStatus {
+export interface SystemStatus {
   status: string;
   version: string;
   database: string;
@@ -105,7 +110,6 @@ interface FeedSource {
   latency_ms?: number;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function Dashboard() {
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -130,7 +134,6 @@ export default function Dashboard() {
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalTopics, setTotalTopics] = useState<number>(0);
   const [isOffline, setIsOffline] = useState<boolean>(false);
-  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [platformName, setPlatformName] = useState<string>("Web");
   // Audio alert subsystem: tone synthesis + volume/tone preference state and
   // persistence (see useAudioAlerts for why it lives in its own hook).
@@ -174,10 +177,6 @@ export default function Dashboard() {
     lastRun: null,
   });
 
-  // Network State Diagnostics & Intermittent Connectivity Sync Engine
-  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
-  const [networkPingLatency, setNetworkPingLatency] = useState<number | null>(null);
-  const [isSyncingDelta, setIsSyncingDelta] = useState<boolean>(false);
 
   // Topic Deep-Dive Timeline & Entity Options
   const [timelineOrder, setTimelineOrder] = useState<"asc" | "desc">("asc");
@@ -223,6 +222,36 @@ export default function Dashboard() {
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
   const [showSyncAuditHistory, setShowSyncAuditHistory] = useState<boolean>(false);
 
+  // Sync engine: offline queue replay, delta sync, pipeline jobs, and the
+  // 60s cadence (see useSyncEngine for the consolidation rationale and the
+  // autopilot-cadence fix). fetchTopics/fetchSystemData are lambda-wrapped:
+  // they are `const`s declared later in this body, so passing them eagerly
+  // would hit the temporal dead zone at hook-call time.
+  const {
+    isSyncingDelta,
+    lastSyncTime,
+    networkPingLatency,
+    pendingSyncCount,
+    setPendingSyncCount,
+    replayOfflineQueue,
+    triggerIncrementalDeltaSync,
+    triggerOrchestratedPipelineSync,
+  } = useSyncEngine({
+    activeCategory,
+    pageSize,
+    autopilotEnabled,
+    isOffline,
+    setTopics,
+    setStatus,
+    setAutopilotStats,
+    setOfflineMetrics,
+    setSyncAuditLogs,
+    setLiveAlert,
+    setIsOffline,
+    fetchTopics: () => fetchTopics(),
+    fetchSystemData: () => fetchSystemData(),
+  });
+
 
   const categories = ["All", "General", "Technology", "Business", "Politics", "Science", "Entertainment"];
 
@@ -248,112 +277,6 @@ export default function Dashboard() {
 
       setIsOffline(!navigator.onLine);
 
-
-      // Check pending offline sync actions queue
-      const checkSyncQueue = async () => {
-        try {
-          let queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-          if (queue.length === 0) {
-            const idbQueue = await getSyncQueueFromIndexedDB();
-            if (idbQueue.length > 0) {
-              queue = idbQueue;
-              localStorage.setItem("omnifeed_sync_queue", JSON.stringify(idbQueue));
-            }
-          }
-          setPendingSyncCount(queue.length);
-        } catch (_) { /* queue mirror is reconstructible from IndexedDB; live count still renders from React state */ }
-      };
-      checkSyncQueue();
-
-      const replayOfflineQueue = async () => {
-        setIsOffline(false);
-        try {
-          let queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-          if (queue.length === 0) {
-            const idbQueue = await getSyncQueueFromIndexedDB();
-            if (idbQueue.length > 0) {
-              queue = idbQueue;
-            }
-          }
-          if (queue.length > 0) {
-            setLiveAlert(`Replaying ${queue.length} offline queued actions...`);
-            const remaining: Array<SyncQueueAction> = [];
-            for (const action of queue) {
-              try {
-                if (action.type === "sync_feeds") {
-                  const res = await fetch(`${API_BASE}/api/actions/sync`, { method: "POST" });
-                  if (!res.ok) throw new Error("Sync failed");
-                  await recordSyncAuditEntry({
-                    action_type: "sync_feeds",
-                    status: "synced",
-                    details: "Ingestion pipeline triggered successfully",
-                    timestamp: new Date().toISOString(),
-                  });
-                } else if (action.type === "add_feed" && action.payload) {
-                  const res = await fetch(`${API_BASE}/api/sources`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(action.payload),
-                  });
-                  if (!res.ok) throw new Error("Add feed failed");
-                  await recordSyncAuditEntry({
-                    action_type: "add_feed",
-                    status: "synced",
-                    details: `Feed "${action.payload.name}" added (${action.payload.url})`,
-                    timestamp: new Date().toISOString(),
-                  });
-                } else if (action.type === "delete_feed" && action.source_id) {
-                  const res = await fetch(`${API_BASE}/api/sources/${action.source_id}`, {
-                    method: "DELETE",
-                  });
-                  if (!res.ok) throw new Error("Delete feed failed");
-                  await recordSyncAuditEntry({
-                    action_type: "delete_feed",
-                    status: "synced",
-                    details: `Source ID ${action.source_id} removed`,
-                    timestamp: new Date().toISOString(),
-                  });
-                }
-              } catch (err: any) {
-                // If an intermittent drop occurs during replay, increment retry count and retain
-                const retryCount = (action.retry_count || 0) + 1;
-                const failedAction: SyncQueueAction = {
-                  ...action,
-                  retry_count: retryCount,
-                  status: retryCount >= 5 ? "failed" : "pending",
-                  last_error: err?.message || "Network unreachable",
-                };
-                remaining.push(failedAction);
-                await recordSyncAuditEntry({
-                  action_type: action.type,
-                  status: "failed",
-                  details: `Replay error (retry #${retryCount}): ${err?.message || "Unknown error"}`,
-                  timestamp: new Date().toISOString(),
-                });
-              }
-            }
-            if (remaining.length > 0) {
-              localStorage.setItem("omnifeed_sync_queue", JSON.stringify(remaining));
-              await saveSyncQueueToIndexedDB(remaining);
-              setPendingSyncCount(remaining.length);
-              setLiveAlert(`Partial connection: ${remaining.length} action(s) retained in queue.`);
-            } else {
-              localStorage.removeItem("omnifeed_sync_queue");
-              await saveSyncQueueToIndexedDB([]);
-              setPendingSyncCount(0);
-              setLiveAlert("All offline queued actions synchronized successfully!");
-            }
-            fetchSystemData();
-            fetchTopics();
-            setLastSyncTime(new Date().toLocaleTimeString());
-            const auditLogs = await getSyncAuditHistory(15);
-            setSyncAuditLogs(auditLogs);
-            setTimeout(() => setLiveAlert(null), 3500);
-          }
-        } catch (e) {
-          console.error("Queue replay error:", e);
-        }
-      };
 
       const handleOnline = () => {
         setIsOffline(false);
@@ -389,134 +312,6 @@ export default function Dashboard() {
     }
   }, []);
 
-  const triggerIncrementalDeltaSync = async () => {
-    if (isSyncingDelta) return;
-    setIsSyncingDelta(true);
-    const pingStart = Date.now();
-    try {
-      const lastCheck = localStorage.getItem("omnifeed_last_delta_sync");
-      const url = new URL(`${API_BASE}/api/topics/delta`);
-      url.searchParams.append("limit", "25");
-      url.searchParams.append("include_details", "true");
-      if (activeCategory && activeCategory !== "All") {
-        url.searchParams.append("category", activeCategory);
-      }
-      if (lastCheck) {
-        url.searchParams.append("since", lastCheck);
-      }
-      const res = await fetch(url.toString());
-      setNetworkPingLatency(Date.now() - pingStart);
-      if (res.ok) {
-        const delta = await res.json();
-        if (delta.server_time) {
-          localStorage.setItem("omnifeed_last_delta_sync", delta.server_time);
-        }
-        if (Array.isArray(delta.topics) && delta.topics.length > 0) {
-          // Persist summary cards to IndexedDB
-          await saveTopicsToIndexedDB(delta.topics);
-
-          // Deep pre-cache embedded detail payloads for instant offline availability
-          let detailsPreCached = 0;
-          for (const t of delta.topics) {
-            if (t.detail && t.id) {
-              await saveTopicDetailToIndexedDB(t.id, t.detail);
-              detailsPreCached += 1;
-            }
-          }
-
-          setTopics((prev) => {
-            const map = new Map<number, Topic>();
-            delta.topics.forEach((t: Topic) => map.set(t.id, t));
-            prev.forEach((t) => { if (!map.has(t.id)) map.set(t.id, t); });
-            return Array.from(map.values()).slice(0, pageSize);
-          });
-
-          // Record delta sync event in IndexedDB sync audit history
-          await recordSyncAuditEntry({
-            action_type: "delta_sync",
-            status: "synced",
-            details: `Delta sync: ${delta.topics.length} topics updated, ${detailsPreCached} deep stories pre-cached`,
-            timestamp: new Date().toISOString(),
-          });
-
-          const metrics = await getOfflineStorageMetrics();
-          setOfflineMetrics(metrics);
-
-          setLiveAlert(`⚡ Delta Sync: ${delta.topics.length} updated, ${detailsPreCached} deep stories pre-cached offline.`);
-          setTimeout(() => setLiveAlert(null), 3500);
-        }
-        setLastSyncTime(new Date().toLocaleTimeString());
-      }
-    } catch (err: any) {
-      console.warn("Incremental delta sync skipped:", err);
-      await recordSyncAuditEntry({
-        action_type: "delta_sync",
-        status: "failed",
-        details: `Delta sync failure: ${err?.message || "Connection timeout"}`,
-        timestamp: new Date().toISOString(),
-      });
-    } finally {
-      setIsSyncingDelta(false);
-    }
-  };
-
-  const triggerOrchestratedPipelineSync = async () => {
-    if (isSyncingDelta || isOffline) return;
-    setIsSyncingDelta(true);
-    try {
-      // v1.0.6 async job model: start the pipeline as a background job and poll
-      // it, instead of one blocking fetch that exceeded ~90s client timeouts
-      // (the cycle legitimately takes minutes on slow networks).
-      const startRes = await fetch(`${API_BASE}/api/sync/pipeline/async`, { method: "POST" });
-      if (!startRes.ok) throw new Error(`pipeline start failed (HTTP ${startRes.status})`);
-      const { job_id: jobId } = await startRes.json();
-
-      let data: any = null;
-      const deadline = Date.now() + 5 * 60 * 1000; // hard ceiling: a stuck job must not poll forever
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 3000));
-        const pollRes = await fetch(`${API_BASE}/api/sync/pipeline/jobs/${jobId}`);
-        if (!pollRes.ok) throw new Error(`pipeline poll failed (HTTP ${pollRes.status})`);
-        const job = await pollRes.json();
-        if (job.status === "completed") {
-          data = job.result;
-          break;
-        }
-        if (job.status === "failed") throw new Error(job.error || "pipeline job failed");
-      }
-      if (!data) throw new Error("pipeline job did not finish within 5 minutes");
-
-      if (data.autopilot) {
-          setAutopilotStats({
-            runCount: data.autopilot.run_count,
-            lastRun: data.autopilot.last_run,
-          });
-        }
-        if (data.telemetry) {
-          setStatus((prev) => prev ? { ...prev, counts: data.telemetry } : null);
-        }
-        await recordSyncAuditEntry({
-          action_type: "pipeline_sync",
-          status: "synced",
-          details: `Pipeline sync cycle #${data.autopilot?.run_count || 1} orchestrated`,
-          timestamp: new Date().toISOString(),
-        });
-        setLiveAlert(`⚡ Autopilot Cycle #${data.autopilot?.run_count || 1} synchronized.`);
-        setTimeout(() => setLiveAlert(null), 3000);
-        fetchTopics();
-        setLastSyncTime(new Date().toLocaleTimeString());
-    } catch (err: any) {
-      console.warn("Autopilot pipeline sync error:", err);
-      await recordSyncAuditEntry({
-        action_type: "pipeline_sync",
-        status: "failed",
-        details: `Pipeline error: ${err?.message || "Connection timeout"}`,
-        timestamp: new Date().toISOString(),
-      });
-    } finally {
-      setIsSyncingDelta(false);
-    }
-  };
   // Global Keyboard Shortcuts Listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -739,21 +534,10 @@ export default function Dashboard() {
     connectWebSocket();
 
     const interval = setInterval(fetchSystemData, 15000);
-    // Periodic incremental delta sync or autopilot pipeline orchestration (every 60s)
-    const deltaInterval = setInterval(() => {
-      if (navigator.onLine && !isOffline) {
-        if (autopilotEnabled) {
-          triggerOrchestratedPipelineSync();
-        } else {
-          triggerIncrementalDeltaSync();
-        }
-      }
-    }, 60000);
 
     return () => {
       isUnmounted = true;
       clearInterval(interval);
-      clearInterval(deltaInterval);
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
       if (ws) ws.close();
     };
@@ -2636,86 +2420,7 @@ export default function Dashboard() {
                   </button>
                   {pendingSyncCount > 0 && (
                     <button
-                      onClick={async () => {
-                        try {
-                          const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-                          const remaining: Array<SyncQueueAction> = [];
-                          for (const action of queue) {
-                            try {
-                              if (action.type === "sync_feeds") {
-                                const res = await fetch(`${API_BASE}/api/actions/sync`, { method: "POST" });
-                                if (!res.ok) throw new Error("Sync failed");
-                                await recordSyncAuditEntry({
-                                  action_type: "sync_feeds",
-                                  status: "synced",
-                                  details: "Ingestion pipeline triggered manually",
-                                  timestamp: new Date().toISOString(),
-                                });
-                              } else if (action.type === "add_feed" && action.payload) {
-                                const res = await fetch(`${API_BASE}/api/sources`, {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify(action.payload),
-                                });
-                                if (!res.ok) throw new Error("Add feed failed");
-                                await recordSyncAuditEntry({
-                                  action_type: "add_feed",
-                                  status: "synced",
-                                  details: `Feed "${action.payload.name}" added`,
-                                  timestamp: new Date().toISOString(),
-                                });
-                              } else if (action.type === "delete_feed" && action.source_id) {
-                                const res = await fetch(`${API_BASE}/api/sources/${action.source_id}`, {
-                                  method: "DELETE",
-                                });
-                                if (!res.ok) throw new Error("Delete feed failed");
-                                await recordSyncAuditEntry({
-                                  action_type: "delete_feed",
-                                  status: "synced",
-                                  details: `Source ID ${action.source_id} removed`,
-                                  timestamp: new Date().toISOString(),
-                                });
-                              }
-                            } catch (err: any) {
-                              const retry = (action.retry_count || 0) + 1;
-                              remaining.push({
-                                ...action,
-                                retry_count: retry,
-                                status: retry >= 5 ? "failed" : "pending",
-                                last_error: err?.message,
-                              });
-                              await recordSyncAuditEntry({
-                                action_type: action.type,
-                                status: "failed",
-                                details: `Retry #${retry} failed: ${err?.message}`,
-                                timestamp: new Date().toISOString(),
-                              });
-                            }
-                          }
-                          if (remaining.length > 0) {
-                            localStorage.setItem("omnifeed_sync_queue", JSON.stringify(remaining));
-                            await saveSyncQueueToIndexedDB(remaining);
-                            setPendingSyncCount(remaining.length);
-                            setLiveAlert(`Partial connection: ${remaining.length} action(s) retained in queue.`);
-                          } else {
-                            localStorage.removeItem("omnifeed_sync_queue");
-                            await saveSyncQueueToIndexedDB([]);
-                            setPendingSyncCount(0);
-                            setLiveAlert("Sync queue replayed successfully!");
-                          }
-                          fetchSystemData();
-                          fetchTopics();
-                          const [m, logs] = await Promise.all([
-                            getOfflineStorageMetrics(),
-                            getSyncAuditHistory(20),
-                          ]);
-                          setOfflineMetrics(m);
-                          setSyncAuditLogs(logs);
-                          setTimeout(() => setLiveAlert(null), 3000);
-                        } catch (err) {
-                          console.error("Manual replay error:", err);
-                        }
-                      }}
+                      onClick={replayOfflineQueue}
                       className="px-2.5 py-1 text-[11px] font-semibold bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-700/60 rounded transition flex items-center space-x-1"
                     >
                       <span>⚡ Replay Queue Now</span>
