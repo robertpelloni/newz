@@ -43,6 +43,33 @@ def open_dashboard():
     print(f"[Omnifeed Tray] Opening dashboard: {FRONTEND_URL}")
     webbrowser.open(FRONTEND_URL)
 
+def _kill_port(port: int) -> bool:
+    """Kill whatever is bound to `port` on this machine.
+
+    Cross-platform: `fuser -k` is Linux-only and raised FileNotFoundError on
+    Windows outright, killing stop_services() before it could report. The
+    Windows branch resolves the listening PIDs and stops exactly those -
+    port-scoped, so it only ever touches processes owning the Omnifeed ports.
+    """
+    if os.name == "nt":
+        try:
+            out = subprocess.run(
+                [
+                    "powershell", "-NoProfile", "-Command",
+                    f"(Get-NetTCPConnection -LocalPort {port} -State Listen -ErrorAction SilentlyContinue).OwningProcess",
+                ],
+                capture_output=True, text=True, timeout=10,
+            )
+            pids = {line.strip() for line in out.stdout.splitlines() if line.strip().isdigit()}
+            for pid in pids:
+                subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True, timeout=10)
+            return bool(pids)
+        except Exception as e:
+            print(f"[Omnifeed Tray] Port {port} kill error: {e}")
+            return False
+    res = subprocess.run(["fuser", "-k", f"{port}/tcp"], capture_output=True)
+    return res.returncode == 0
+
 def stop_services():
     """Gracefully terminate backend and frontend servers."""
     print("[Omnifeed Tray] Requesting graceful backend shutdown...")
@@ -51,24 +78,33 @@ def stop_services():
     except Exception:
         pass
 
-    # Kill any processes bound to ports 8000 and 3000
-    subprocess.run(["fuser", "-k", "8000/tcp"], capture_output=True)
-    subprocess.run(["fuser", "-k", "3000/tcp"], capture_output=True)
+    # Port-scoped kill (cross-platform); only Omnifeed's own ports are touched.
+    _kill_port(8000)
+    _kill_port(3000)
     print("[Omnifeed Tray] All Omnifeed servers stopped.")
 
 def start_services():
     """Start backend and frontend services in the background."""
+    # sys.executable (not "python3"): works on Windows where python3 does not
+    # exist, and respects whichever venv is running this script.
+    # 127.0.0.1 default (BACKEND_HOST override): matches the CORS allowlist
+    # posture - the old 0.0.0.0 exposed the unauthenticated API to the LAN.
+    backend_host = os.environ.get("BACKEND_HOST", "127.0.0.1")
     print("[Omnifeed Tray] Starting backend server...")
-    backend_proc = subprocess.Popen(
-        ["python3", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"],
+    # Fire-and-forget: the services outlive this script by design, so the
+    # Popen handles are not stored (nothing consumes them).
+    subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", backend_host, "--port", "8000"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL
     )
     time.sleep(2)
 
+    # npm is a .cmd shim on Windows; subprocess needs the exact file name.
+    npm = "npm.cmd" if os.name == "nt" else "npm"
     print("[Omnifeed Tray] Starting frontend server...")
-    frontend_proc = subprocess.Popen(
-        ["npm", "start", "--", "-p", "3000"],
+    subprocess.Popen(
+        [npm, "start", "--", "-p", "3000"],
         cwd="frontend",
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL
