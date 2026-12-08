@@ -8,6 +8,7 @@ and clean server shutdown management.
 import sys
 import os
 import argparse
+import threading
 import webbrowser
 import requests
 import subprocess
@@ -101,6 +102,22 @@ def stop_services():
     if already_down:
         print(f"[Omnifeed Tray] Not running (or already gone): {', '.join(already_down)}")
 
+def _spawn_low_priority(cmd, **kwargs):
+    """Popen at below-normal priority so heavy servers never hog the box.
+
+    Central helper (v1.0.19): the earlier inline `**spawn_kwargs` spread
+    broke Popen's overload matching for type checkers (an int kwarg bleeding
+    onto `executable`), and the priority policy belongs in one place anyway.
+    Windows uses the creation flag; POSIX asks for a niceness bump in the
+    child before exec.
+    """
+    if os.name == "nt":
+        kwargs["creationflags"] = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS
+    else:
+        kwargs["preexec_fn"] = lambda: os.nice(5)
+    return subprocess.Popen(cmd, **kwargs)
+
+
 def start_services():
     """Start backend and frontend services in the background."""
     # sys.executable (not "python3"): works on Windows where python3 does not
@@ -111,21 +128,21 @@ def start_services():
     print("[Omnifeed Tray] Starting backend server...")
     # Fire-and-forget: the services outlive this script by design, so the
     # Popen handles are not stored (nothing consumes them).
-    subprocess.Popen(
+    _spawn_low_priority(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", backend_host, "--port", "8000"],
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL
+        stderr=subprocess.DEVNULL,
     )
     time.sleep(2)
 
     # npm is a .cmd shim on Windows; subprocess needs the exact file name.
     npm = "npm.cmd" if os.name == "nt" else "npm"
     print("[Omnifeed Tray] Starting frontend server...")
-    subprocess.Popen(
+    _spawn_low_priority(
         [npm, "start", "--", "-p", "3000"],
         cwd="frontend",
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL
+        stderr=subprocess.DEVNULL,
     )
 
     # Launch != ready: npm's shim + Next boot takes ~30s here (uvicorn ~5-15s),
@@ -207,6 +224,69 @@ def run_tray():
         st = get_system_status()
         print(f"[Omnifeed Tray] Status after action: {st if st else 'backend offline'}")
 
+def run_tray_icon():
+    """Windows/desktop notification-area icon (v1.0.19).
+
+    Wraps the exact lifecycle functions the CLI flags and console menu use.
+    pystray + Pillow are OPTIONAL: without them this degrades to the console
+    menu instead of crashing (ops tooling stays dependency-light; install via
+    scripts/requirements-ops.txt when the icon is wanted).
+    """
+    try:
+        # Optional deps (scripts/requirements-ops.txt): intentionally guarded -
+        # the CLI works without them. Marked so checkers without the ops venv
+        # don't flag them as missing; runtime absence still degrades cleanly.
+        import pystray  # pyright: ignore[reportMissingImports]
+        from PIL import Image  # pyright: ignore[reportMissingImports]
+    except ImportError as exc:
+        print(f"[Omnifeed Tray] Tray icon unavailable: {exc}")
+        print("[Omnifeed Tray] Install with: pip install -r scripts/requirements-ops.txt")
+        print("[Omnifeed Tray] Falling back to the console menu.")
+        run_tray()
+        return
+
+    # Prefer the app's real icon so the tray matches the desktop shell; fall
+    # back to a generated swatch so the icon is never silently blank.
+    icon_img = None
+    for cand in ("frontend/src-tauri/icons/icon.png", "frontend/public/icon-192.png"):
+        if os.path.exists(cand):
+            icon_img = Image.open(cand)
+            break
+    if icon_img is None:
+        icon_img = Image.new("RGB", (64, 64), "#06b6d4")
+
+    # Callable label: pystray re-evaluates it each time the menu opens (and
+    # passes the MenuItem itself - the zero-arg version crashed icon.run()'s
+    # _mark_ready() on Windows, caught in logs/tray_icon.log), so the health
+    # line is always current without a background poller.
+    def status_text(_item):
+        st = get_system_status()
+        if st:
+            counts = st.get("counts", {})
+            return f"Status: ONLINE v{st.get('version')} - {counts.get('topics', 0)} topics"
+        return "Status: OFFLINE (start servers?)"
+
+    # Long actions (sync pipeline ~40s, start probes up to 60s) must not
+    # freeze the tray's message loop -> run them on daemon threads.
+    def run_async(fn):
+        return lambda icon, item: threading.Thread(target=fn, daemon=True).start()
+
+    menu = pystray.Menu(
+        pystray.MenuItem(status_text, None, enabled=False),
+        pystray.MenuItem("Open Dashboard", lambda icon, item: open_dashboard(), default=True),
+        pystray.MenuItem("Trigger Live Ingestion Sync", run_async(trigger_sync)),
+        pystray.MenuItem("Start Servers", run_async(start_services)),
+        pystray.MenuItem("Stop Servers", run_async(stop_services)),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Exit Tray", lambda icon, item: icon.stop()),
+    )
+
+    icon = pystray.Icon("omnifeed", icon_img, "Omnifeed Ops", menu)
+    print("[Omnifeed Tray] Tray icon running (right-click for controls).")
+    icon.run()
+    print("[Omnifeed Tray] Tray icon closed.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Omnifeed System Tray & Process Manager")
     parser.add_argument("--status", action="store_true", help="Print backend system status")
@@ -215,10 +295,13 @@ def main():
     parser.add_argument("--start", action="store_true", help="Start backend and frontend")
     parser.add_argument("--stop", action="store_true", help="Stop backend and frontend")
     parser.add_argument("--daemon", action="store_true", help="Run interactive console tray loop")
+    parser.add_argument("--tray", action="store_true", help="Run the desktop notification-area tray icon")
 
     args = parser.parse_args()
 
-    if args.status:
+    if args.tray:
+        run_tray_icon()
+    elif args.status:
         st = get_system_status()
         print(st if st else "Backend is offline.")
     elif args.sync:

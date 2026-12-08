@@ -2,6 +2,17 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.19] - 2026-12-08
+
+### Added
+
+- **Real desktop tray icon** (`python scripts/system_tray.py --tray`): pystray notification-area icon wrapping the lifecycle functions — live health line (re-evaluated on each menu open), Open Dashboard (default action), Trigger Sync, Start/Stop Servers (background-threaded so the pipeline's 40s runs never freeze the menu), and Exit Tray. Uses the app's real icon from `src-tauri/icons/`. pystray + Pillow are optional (`scripts/requirements-ops.txt`); without them the console menu is the graceful fallback.
+- **Below-normal priority for spawned services** (ops directive): `_spawn_low_priority()` launches uvicorn and the Next server at `BELOW_NORMAL_PRIORITY_CLASS` (Windows) / `nice(5)` (POSIX) so heavy builds and syncs don't hog the workstation.
+
+### Fixed
+
+- pystray calls callable menu labels WITH the MenuItem argument — the zero-arg health label crashed `icon.run()` at startup (caught live in `logs/tray_icon.log`); signature corrected and verified running stable.
+
 ## [1.0.18] - 2026-12-08
 
 ### Fixed

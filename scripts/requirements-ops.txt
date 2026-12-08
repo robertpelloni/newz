@@ -1,0 +1,8 @@
+# Operations tooling dependencies (optional).
+#
+# Only needed for `python scripts/system_tray.py --tray` (desktop
+# notification-area icon). The CLI flags and console menu run dependency-free,
+# and run_tray_icon() degrades to the console menu when these are missing -
+# so a plain backend/frontend setup never needs them.
+pystray>=0.19
+Pillow>=10

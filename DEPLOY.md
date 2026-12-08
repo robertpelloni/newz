@@ -60,6 +60,18 @@ npm run tauri:bundle # Release exe + Windows installers (NSIS setup + MSI)
 - The Tauri CLI lives in devDependencies (`@tauri-apps/cli@^2`); no global
   install or `cargo install tauri-cli` is needed.
 
+### 2b. Operations Tray (server lifecycle)
+```bash
+pip install -r scripts/requirements-ops.txt   # optional: tray icon deps
+python scripts/system_tray.py --tray          # desktop notification-area icon
+python scripts/system_tray.py --status        # one-shot health JSON
+python scripts/system_tray.py --start|--stop  # lifecycle from scripts/CI
+```
+- The tray icon shows a live health line and Start/Stop/Sync controls; it
+  degrades to the console menu when pystray/Pillow are absent.
+- Services spawned by Start run at below-normal priority so the workstation
+  stays responsive.
+
 ### 3. Offline Architecture & Sync Mechanics
 - **API Cache Layer:** `sw.js` caches all `/api/` GET requests using a Network-First, Cache-Fallback strategy into bucket `omnifeed-api-v3`.
 - **LocalStorage Fallback:** Feed topics, custom feed catalogue, individual topic cluster deep-dives, and user bookmarks are automatically mirrored into `omnifeed_cached_topics`, `omnifeed_sources_cache`, `omnifeed_topic_detail_<id>`, and `omnifeed_bookmarks`.
