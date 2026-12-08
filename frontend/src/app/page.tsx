@@ -111,6 +111,21 @@ interface FeedSource {
 }
 
 
+// Nested-ternary extraction (v1.0.12 style debt): ternary chains embedded
+// in JSX are unreadable at this nesting depth and hide precedence bugs;
+// named helpers keep the intent explicit and independently testable.
+function syncButtonLabel(isSyncing: boolean, isOffline: boolean): string {
+  if (isSyncing) return "⚡ Syncing Feeds...";
+  if (isOffline) return "⚡ Queue Sync";
+  return "⚡ Sync Ingestion";
+}
+
+function polarityColor(polarity: number): string {
+  if (polarity > 0) return "text-emerald-400";
+  if (polarity < 0) return "text-rose-400";
+  return "text-slate-400";
+}
+
 export default function Dashboard() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [status, setStatus] = useState<SystemStatus | null>(null);
@@ -1438,7 +1453,7 @@ export default function Dashboard() {
             }
             className="flex items-center space-x-1 px-3 py-1.5 text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white rounded transition shadow disabled:opacity-50 relative"
           >
-            <span>{isSyncing ? "⚡ Syncing Feeds..." : isOffline ? "⚡ Queue Sync" : "⚡ Sync Ingestion"}</span>
+            <span>{syncButtonLabel(isSyncing, isOffline)}</span>
             {pendingSyncCount > 0 && (
               <span
                 title={`${pendingSyncCount} action(s) queued for replay upon reconnection`}
@@ -2074,7 +2089,7 @@ export default function Dashboard() {
                                 </span>
                               )}
                               {event.polarity !== undefined && (
-                                <span className={`text-[10px] font-bold ${event.polarity > 0 ? "text-emerald-400" : event.polarity < 0 ? "text-rose-400" : "text-slate-400"}`}>
+                                <span className={`text-[10px] font-bold ${polarityColor(event.polarity)}`}>
                                   {event.polarity > 0 ? "+" : ""}{Math.round(event.polarity * 100)}%
                                 </span>
                               )}
@@ -2239,6 +2254,11 @@ export default function Dashboard() {
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={async () => {
+                  // Fail closed: this handler reads five IndexedDB stores plus
+                  // localStorage fallbacks; any rejection would otherwise be an
+                  // unhandled promise and the button a silent no-op. Mirror the
+                  // import handler's failure UX (alert + keep state intact).
+                  try {
                     const idbTopics = await getTopicsFromIndexedDB();
                     const idbBookmarks = await getBookmarksFromIndexedDB();
                     const idbSources = await getSourcesFromIndexedDB();
@@ -2273,6 +2293,9 @@ export default function Dashboard() {
                     a.download = `omnifeed_offline_vault_${new Date().toISOString().slice(0, 10)}.json`;
                     a.click();
                     URL.revokeObjectURL(url);
+                  } catch (err) {
+                    alert(`Failed to export vault: ${err instanceof Error ? err.message : "unknown error"}`);
+                  }
                   }}
                   className="px-3 py-2 text-xs font-semibold bg-cyan-900/40 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-700/60 rounded transition flex items-center space-x-1.5"
                 >

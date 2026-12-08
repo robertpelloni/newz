@@ -2,6 +2,17 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.15] - 2026-12-08
+
+### Fixed
+
+- **Export Offline Vault handler is now fail-closed** (interrupted v1.0.12 queue item): the inline onClick read five IndexedDB stores plus localStorage fallbacks with no guard, so any rejection was an unhandled promise and the button a silent no-op. Wrapped in try/catch mirroring the import handler's failure UX (alert + state intact).
+- **Nested ternaries de-nested** into named module helpers (`syncButtonLabel`, `polarityColor`) — the JSX-embedded chains at the sync button and firehose polarity badge hid precedence bugs at their nesting depth.
+
+### Verified
+
+- eslint gate clean; production `next build` clean. (The import-vault handler was found already guarded — no change needed there.)
+
 ## [1.0.14] - 2026-12-08
 
 ### Fixed
