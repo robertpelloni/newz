@@ -21,4 +21,15 @@ const nextConfig: NextConfig = {
   },
 };
 
+// Desktop shell (Tauri) loads the UI from disk, so it needs a fully static
+// export (`next build` -> `out/`, which src-tauri/tauri.conf.json points
+// frontendDist at). The web deployment keeps the server build + `next
+// start`. One config serves both: OMNIFEED_TAURI=1 flips export mode on
+// (scripts/build-tauri-web.mjs sets it). This repo never migrated from the
+// removed `next export` command, which is why the Tauri build failed with
+// "frontendDist ../out doesn't exist".
+if (process.env.OMNIFEED_TAURI === "1") {
+  nextConfig.output = "export";
+}
+
 export default nextConfig;

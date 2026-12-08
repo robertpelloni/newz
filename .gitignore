@@ -9,3 +9,7 @@ __pycache__/
 *.png
 !frontend/public/*.png
 !frontend/src-tauri/icons/*.png
+
+# Rust/Tauri build tree (release exe + deps; built binaries stay on disk per
+# policy but are never source - see HANDOFF.md build notes)
+frontend/src-tauri/target/

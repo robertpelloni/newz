@@ -1,11 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-cli/schema.json",
   "productName": "Omnifeed",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "identifier": "com.robertpelloni.omnifeed",
   "build": {
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build:tauri-web",
     "devUrl": "http://localhost:3000",
     "frontendDist": "../out"
   },

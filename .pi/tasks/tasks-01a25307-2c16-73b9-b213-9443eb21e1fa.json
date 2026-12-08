@@ -161,12 +161,12 @@
       "id": "14",
       "subject": "Decompose Dashboard: extract feature hooks from page.tsx",
       "description": "Split the 2183-line Dashboard() in frontend/src/app/page.tsx into feature hooks with zero behavior change. DONE (v1.0.9): useAudioAlerts (~80 lines) + useBookmarks (~180 lines) extracted and runtime-verified (offline suite 9/9, eslint 0, build clean). REMAINING: extract the sync engine (triggerIncrementalDeltaSync, triggerOrchestratedPipelineSync, checkSyncQueue, replayOfflineQueue) as useSyncEngine. Verify with eslint + next build after the extraction.",
-      "status": "in_progress",
+      "status": "completed",
       "metadata": {},
       "blocks": [],
       "blockedBy": [],
       "createdAt": 1796719065848,
-      "updatedAt": 1796721812070,
+      "updatedAt": 1796723150024,
       "activeForm": "Decomposing Dashboard into feature hooks"
     }
   ]

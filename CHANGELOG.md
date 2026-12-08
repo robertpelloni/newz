@@ -2,6 +2,19 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.11] - 2026-12-08
+### Fixed
+- **Tauri desktop release build unblocked** (three stacked root causes):
+  1. `src-tauri/icons/icon.ico` was missing entirely - `tauri-build` requires it for the Windows exe resource regardless of the conf icon list. Generated a real 7-size ICO.
+  2. The three "PNG" icons in `src-tauri/icons/` were **ICO files with .png names** (the same masquerade fixed in `frontend/public/` in v1.0.5, never checked at this level). All rebuilt as true PNGs from the known-good PWA source.
+  3. `frontendDist: "../out"` pointed at a static export the build never produced - the repo predates the removed `next export` command and never migrated to `output: "export"`. `next.config.ts` now flips export mode via `OMNIFEED_TAURI=1`; the web path keeps its server build.
+- `npm run tauri:build` now chains `build:tauri-web` (dependency-free Node launcher setting the env var portably) before cargo; `beforeBuildCommand` points at it for tauri-CLI users.
+- Lint config declares Node globals for script/config files (new build script tripped `no-undef` on `process`).
+- `.gitignore`: `frontend/src-tauri/target/` (the release build tree + exe would have been staged wholesale).
+
+### Verified
+- `cargo build --release` completes (1m49s incremental) producing `omnifeed.exe` (~10 MB) - the desktop shell builds for the first time. Static export `out/` generated and load-bearing for the shell.
+
 ## [1.0.10] - 2026-12-08
 ### Changed
 - **Dashboard decomposition step 3 (final)**: extracted `useSyncEngine` (~330 lines: offline queue bookkeeping + replay, incremental delta sync, orchestrated pipeline job, 60s cadence). Dashboard() is down from 2183 to ~1830 lines across the three extractions; `API_BASE` now lives once in `frontend/src/utils/apiBase.ts`.

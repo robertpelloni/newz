@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "tauri:dev": "cargo run --manifest-path src-tauri/Cargo.toml",
-    "tauri:build": "cargo build --release --manifest-path src-tauri/Cargo.toml"
+    "build:tauri-web": "node scripts/build-tauri-web.mjs",
+    "tauri:build": "npm run build:tauri-web && cargo build --release --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.4",

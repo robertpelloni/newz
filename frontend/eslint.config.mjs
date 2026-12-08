@@ -56,4 +56,22 @@ export default [
       "no-console": "off",
     },
   },
+  {
+    // Node-side files (build scripts, next.config) reference Node globals;
+    // core no-undef needs them declared or every `process` call false-positives.
+    files: ["scripts/**/*.{js,mjs,ts}", "**/*.config.*", "**/*.mjs"],
+    languageOptions: {
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        __dirname: "readonly",
+        __filename: "readonly",
+        module: "readonly",
+        require: "readonly",
+        Buffer: "readonly",
+        URL: "readonly",
+        exports: "writable",
+      },
+    },
+  },
 ];
