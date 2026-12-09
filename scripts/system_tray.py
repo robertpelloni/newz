@@ -147,14 +147,33 @@ def start_services():
     # uvicorn died on bind - silently, because output went to DEVNULL. Spawn
     # output now lands in the log files, so the probe-failure advice below is
     # actually actionable.
-    def _already_up(url: str) -> bool:
+    # v1.0.35: identity-aware probes. The old probe accepted any
+    # `status_code < 500` listener and cheerfully reported a foreign Express
+    # server squatted on :3000 as "frontend ready" (caught 2026-12-09 when that
+    # false green masked a dead dashboard). Verify WHO answers, not just THAT
+    # someone answers: the backend must return our /api/system/status JSON (the
+    # `version` key is the fingerprint) and the frontend an HTML page. A
+    # stranger on the port is reported as "foreign" - never killed (not a
+    # project process) and never respawned over (the bind would fail anyway).
+    def _probe(url: str, ctype: str, marker: str, timeout: float = 2.0) -> str:
+        """Return "ours", "foreign", or "down" for the given endpoint."""
         try:
-            return requests.get(url, timeout=2.0).status_code < 500
+            r = requests.get(url, timeout=timeout)
         except Exception:
-            return False
+            return "down"
+        if r.status_code >= 500:
+            return "down"
+        if ctype not in r.headers.get("content-type", ""):
+            return "foreign"
+        if marker and marker not in r.text:
+            return "foreign"
+        return "ours"
 
-    if _already_up(f"{BACKEND_URL}/api/system/status"):
+    state = _probe(f"{BACKEND_URL}/api/system/status", "application/json", "version")
+    if state == "ours":
         print("[Omnifeed Tray] Backend(:8000) already serving; not respawning.")
+    elif state == "foreign":
+        print("[Omnifeed Tray] WARNING: :8000 answered by a FOREIGN process (not Omnifeed's API) - leaving it alone. Check the port owner before retrying.")
     else:
         _kill_port(8000)
         print("[Omnifeed Tray] Starting backend server...")
@@ -174,15 +193,19 @@ def start_services():
 
     # npm is a .cmd shim on Windows; subprocess needs the exact file name.
     npm = "npm.cmd" if os.name == "nt" else "npm"
-    if _already_up("http://localhost:3000/"):
-        print("[Omnifeed Tray] Frontend(:3000) already serving; not respawning.")
+    state = _probe(f"{FRONTEND_URL}/", "text/html", "")
+    fport = FRONTEND_URL.rsplit(":", 1)[-1].rstrip("/")
+    if state == "ours":
+        print(f"[Omnifeed Tray] Frontend(:{fport}) already serving; not respawning.")
+    elif state == "foreign":
+        print(f"[Omnifeed Tray] WARNING: :{fport} answered by a FOREIGN process (not the Next.js dashboard) - leaving it alone. Check the port owner before retrying.")
     else:
-        _kill_port(3000)
+        _kill_port(int(fport))
         print("[Omnifeed Tray] Starting frontend server...")
         logf = _open_log("next.log")
         try:
             _spawn_low_priority(
-                [npm, "start", "--", "-p", "3000"],
+                [npm, "start", "--", "-p", fport],
                 cwd="frontend",
                 stdout=logf,
                 stderr=subprocess.STDOUT,
@@ -195,17 +218,13 @@ def start_services():
     # before anything listened (caught by the v1.0.18 lifecycle test when the
     # post-start status check still showed offline). Poll both endpoints and
     # report what is ACTUALLY serving; fail closed on the rest.
-    def _probe(url: str, timeout: float = 2.0) -> bool:
-        try:
-            return requests.get(url, timeout=timeout).status_code < 500
-        except Exception:
-            return False
-
     ready: dict = {}
+    states: dict = {}
     deadline = time.time() + 60
     while time.time() < deadline:
-        ready["backend(:8000)"] = _probe(f"{BACKEND_URL}/api/system/status")
-        ready["frontend(:3000)"] = _probe("http://localhost:3000/")
+        states["backend(:8000)"] = _probe(f"{BACKEND_URL}/api/system/status", "application/json", "version")
+        states[f"frontend(:{fport})"] = _probe(f"{FRONTEND_URL}/", "text/html", "")
+        ready = {name: st == "ours" for name, st in states.items()}
         if all(ready.values()):
             break
         time.sleep(3)
@@ -215,7 +234,13 @@ def start_services():
     if up:
         print(f"[Omnifeed Tray] Ready and serving: {', '.join(up)}")
     if down:
-        print(f"[Omnifeed Tray] FAILED to become ready: {', '.join(down)} (check logs/next.log and backend logs)")
+        # Distinguish "nothing listening" from "wrong tenant on the port":
+        # the fix for a foreign responder is port negotiation, not a restart.
+        reasons = []
+        for name in down:
+            st = states.get(name, "down")
+            reasons.append(f"{name} ({'foreign process holds the port' if st == 'foreign' else 'not up'})")
+        print(f"[Omnifeed Tray] FAILED to become ready: {', '.join(reasons)} (check logs/next.log and backend logs)")
 
 def run_tray():
     """CLI / Interactive tray loop."""

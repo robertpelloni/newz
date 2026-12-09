@@ -2,6 +2,13 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.35] - 2026-12-09
+
+### Fixed (operations: the tray no longer lies about readiness)
+
+- **Identity-aware readiness probes** (`scripts/system_tray.py`): the old probe accepted any `status_code < 500` listener and cheerfully reported a foreign Express server squatted on :3000 as "frontend ready" (caught 2026-12-09 - that false green masked a dead dashboard). Probes now verify WHO answers: the backend must return our `/api/system/status` JSON (the `version` key is the fingerprint) and the frontend an HTML page. A stranger on the port is reported as `foreign process holds the port`, is **never killed** (not a project process), and is never spawned over.
+- **`FRONTEND_URL`/`BACKEND_URL` env overrides are now honored end-to-end**: `start_services` hardcoded port 3000 despite the config existing at module top; the spawn, probe, and report now all follow `FRONTEND_URL`. Verified live in all three states: ours ("already serving"), foreign (warned, left alone, fails ready with the right reason), down (spawn + poll). The tray works on :3001 while the port-ownership question is open.
+
 ## [1.0.34] - 2026-12-09
 
 ### Added (Parity Program P1 completion: per-feed articles filter)
