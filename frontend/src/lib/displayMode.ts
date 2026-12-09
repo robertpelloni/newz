@@ -49,6 +49,8 @@ export const FEATURES: FeatureDef[] = [
     why: "Feedly '?' overlay and Inoreader 'H' overlay set the expectation." },
   { id: "parity-sidebar", label: "Library sidebar (Today / Read Later / Folders / Feeds)", tier: "parity",
     why: "Feedly and Inoreader anchor their entire UI on exactly this left rail - core navigation in both display modes." },
+  { id: "layout-switcher", label: "Layout & theme switcher (List/Magazine/Cards + themes)", tier: "parity",
+    why: "Feedly, Inoreader and Reeder all ship a prominent view-mode + theme control - users expect to pick their reading density." },
   { id: "delta-sync", label: "Delta Sync", tier: "advanced",
     why: "No competitor exposes a bandwidth-tiered incremental sync control." },
   { id: "autopilot", label: "Autopilot ingestion pipeline", tier: "advanced",

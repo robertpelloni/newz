@@ -9,6 +9,8 @@ import { useFeedSources } from "../hooks/useFeedSources";
 import { useTopicDetail } from "../hooks/useTopicDetail";
 import { useExportMenu } from "../hooks/useExportMenu";
 import { useDisplayMode } from "../lib/displayMode";
+import { useLayoutMode } from "../lib/layoutMode";
+import { LayoutSwitcher } from "../components/LayoutSwitcher";
 import { ParitySidebar } from "../components/ParitySidebar";
 import { useSystemControls } from "../hooks/useSystemControls";
 import { API_BASE } from "../utils/apiBase";
@@ -88,6 +90,9 @@ export default function Dashboard() {
   // showFeature() gates every beyond-parity control below so the default UI
   // matches competing feed readers element-for-element.
   const { mode: displayMode, setMode: setDisplayMode, showFeature } = useDisplayMode();
+  // Layout/theme pair (v1.0.36): the hook owns persistence and paints
+  // <html data-theme>; the switcher below only dispatches ids.
+  const { layout, theme, setLayout, setTheme } = useLayoutMode();
   const [activeCategory, setActiveCategory] = useState<string>("All");
   // Global per-folder facet totals from /api/topics (v1.0.33) - feeds the
   // parity sidebar's folder rail with competitor-true totals.
@@ -1027,6 +1032,10 @@ export default function Dashboard() {
             {displayMode === "advanced" ? "⚡ Advanced" : "🎯 Parity"}
           </button>
 
+          {/* View layout + theme switcher (v1.0.36). Parity-tier: every major
+              competitor surfaces List/Magazine/Cards + themes in the toolbar. */}
+          <LayoutSwitcher layout={layout} theme={theme} setLayout={setLayout} setTheme={setTheme} />
+
           {/* OLED Contrast Switch */}
           <button
             onClick={() => setOledMode(!oledMode)}
@@ -1396,7 +1405,15 @@ export default function Dashboard() {
                 : "No matching topic clusters found. Try hitting ⚡ Sync Ingestion."}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div
+              className={
+                layout === "list"
+                  ? "flex flex-col gap-2"
+                  : layout === "cards"
+                  ? "grid grid-cols-1 sm:grid-cols-2 gap-5"
+                  : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+              }
+            >
               {(showOnlyBookmarks
                 ? topics.filter((t) => {
                     if (!bookmarkedIds.includes(t.id)) return false;
@@ -1418,13 +1435,19 @@ export default function Dashboard() {
                       setFocusedTopicIndex(idx);
                       setSelectedTopicId(t.id);
                     }}
-                    className={`bg-slate-900 border rounded-xl p-4 flex flex-col justify-between transition cursor-pointer group shadow-sm relative ${
+                    className={`bg-slate-900 border transition cursor-pointer group shadow-sm relative ${
+                      layout === "list"
+                        ? "rounded-lg px-3 py-2 flex items-center gap-4"
+                        : layout === "cards"
+                        ? "rounded-2xl p-5 flex flex-col justify-between"
+                        : "rounded-xl p-4 flex flex-col justify-between"
+                    } ${
                       isFocused
                         ? "border-cyan-400 ring-2 ring-cyan-500/60 shadow-cyan-950/50"
                         : "border-slate-800 hover:border-cyan-500/50 hover:shadow-cyan-950/20"
                     }`}
                   >
-                    <div className="space-y-2">
+                    <div className={`space-y-2 ${layout === "list" ? "flex-1 min-w-0" : ""}`}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-1.5">
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-cyan-400">
@@ -1466,11 +1489,11 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      <h3 className="font-semibold text-slate-100 text-sm group-hover:text-cyan-300 transition line-clamp-2">
+                      <h3 className={`font-semibold text-slate-100 group-hover:text-cyan-300 transition ${layout === "cards" ? "text-base" : "text-sm"} ${layout === "list" ? "line-clamp-1" : "line-clamp-2"}`}>
                         {t.title}
                       </h3>
 
-                      <p className="text-xs text-slate-400 line-clamp-3 leading-relaxed">
+                      <p className={`${layout === "list" ? "hidden" : "text-xs text-slate-400 line-clamp-3 leading-relaxed"}`}>
                         {t.summary}
                       </p>
 
