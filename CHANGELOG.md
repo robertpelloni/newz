@@ -2,6 +2,17 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.21] - 2026-12-08
+
+### Fixed
+
+- **Label tooltip regression from 1.0.17** (found while extracting the vault handlers): the tooltip insert assumed multi-line tags, but the four `<label>` elements are single-line — their `title=` lines landed as JSX text children and would render as literal on-page text (Import Vault label + the three feed-form labels). All four folded into the tag as real attributes; verified in the live DOM.
+
+### Changed
+
+- **`useOfflineVault` extraction** (Dashboard decomposition milestone): the offline cache modal's state (open flag, storage metrics, browser quota) and all five actions (export/import/compact/purge/pre-cache) moved from `page.tsx` into `frontend/src/hooks/useOfflineVault.ts` — ~200 lines out of the component, the offline-persistence contract now lives in one documented place with the fail-closed policy preserved. Nine orphaned imports removed; `FeedSource` exported for hook typing.
+- Verified: eslint + production build clean; live modal smoke shows all six vault actions working with no stray text and zero 4xx/5xx.
+
 ## [1.0.20] - 2026-12-08
 
 ### Changed

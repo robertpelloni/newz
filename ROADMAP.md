@@ -79,5 +79,8 @@
   `run_pipeline_standalone()` (138s -> 44s) + autopilot overlap guard
   (coalesce onto in-flight job) (v1.0.7).
 - [ ] Dashboard decomposition: extract `Dashboard` (complexity 531) into feature hooks/modules before adding new UI surface.
+  - Progress: `useAudioAlerts`, `useBookmarks`, `useSyncEngine`, `useOfflineVault`
+    extracted (v1.0.9-v1.0.21). Remaining candidates: feed management modal,
+    topic detail modal, export menu, firehose controls.
 - [x] Data flow architecture specification and multi-source pipeline design.
 - [x] Deep architectural component specifications (Ingestion, Enrichment Pipeline, Consolidated Presentation Layer).

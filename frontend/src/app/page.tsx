@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useAudioAlerts } from "../hooks/useAudioAlerts";
 import { useBookmarks } from "../hooks/useBookmarks";
 import { useSyncEngine } from "../hooks/useSyncEngine";
+import { useOfflineVault } from "../hooks/useOfflineVault";
 import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
@@ -12,20 +13,11 @@ import {
   getTopicDetailFromIndexedDB,
   saveSourcesToIndexedDB,
   getSourcesFromIndexedDB,
-  getBookmarkAnnotationsFromIndexedDB,
-  clearOfflineIndexedDB,
-  getOfflineStorageMetrics,
-  importOfflineVault,
-  getBookmarksFromIndexedDB,
   saveSyncQueueToIndexedDB,
-  getSyncQueueFromIndexedDB,
-  compactOfflineVault,
-  getStorageQuotaEstimate,
   recordSyncAuditEntry,
   getSyncAuditHistory,
   clearSyncAuditHistory,
   reconcileSyncQueue,
-  BookmarkAnnotation,
   SyncAuditEntry,
   SyncQueueAction,
 } from "../utils/offlineStore";
@@ -99,7 +91,7 @@ interface TopicDetail {
   }>;
 }
 
-interface FeedSource {
+export interface FeedSource {
   id: number;
   name: string;
   type: string;
@@ -202,13 +194,6 @@ export default function Dashboard() {
   const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
   const [selectedEntityFilter, setSelectedEntityFilter] = useState<string | null>(null);
 
-  // Storage Quota Telemetry
-  const [storageQuota, setStorageQuota] = useState<{ usageBytes: number; quotaBytes: number; percentUsed: number }>({
-    usageBytes: 0,
-    quotaBytes: 0,
-    percentUsed: 0,
-  });
-
   // Custom Feed Management State
   const [showFeedsModal, setShowFeedsModal] = useState<boolean>(false);
   const [feedSources, setFeedSources] = useState<FeedSource[]>([]);
@@ -226,16 +211,41 @@ export default function Dashboard() {
   const [feedSubmitError, setFeedSubmitError] = useState<string | null>(null);
   const [isAddingFeed, setIsAddingFeed] = useState<boolean>(false);
 
-  // Offline Cache Management State
-  const [showOfflineModal, setShowOfflineModal] = useState<boolean>(false);
-  const [offlineMetrics, setOfflineMetrics] = useState<{ topicCount: number; detailCount: number; sourceCount: number; estimatedBytes: number }>({
-    topicCount: 0,
-    detailCount: 0,
-    sourceCount: 0,
-    estimatedBytes: 0,
-  });
+  // Offline cache modal + metrics now live in useOfflineVault (v1.0.21).
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
   const [showSyncAuditHistory, setShowSyncAuditHistory] = useState<boolean>(false);
+
+  // Offline vault (v1.0.21 decomposition): cache modal + metrics + every
+  // vault action (export/import/compact/purge/pre-cache) live in the hook.
+  // setPendingSyncCount is lazy-wrapped (the fetchTopics TDZ pattern above):
+  // it is destructured from useSyncEngine BELOW this call, and the wrapper
+  // only dereferences it at import time - long after initialization.
+  const {
+    showOfflineModal,
+    setShowOfflineModal,
+    offlineMetrics,
+    setOfflineMetrics,
+    storageQuota,
+    openOfflineModal,
+    refreshMetrics,
+    exportVault,
+    importVault,
+    compactVault,
+    purgeCache,
+    precacheDeepDives,
+  } = useOfflineVault({
+    onAlert: setLiveAlert,
+    topics,
+    bookmarkedIds,
+    feedSources,
+    bookmarkAnnotations,
+    setBookmarkedIds,
+    setFeedSources,
+    setBookmarkAnnotations,
+    setPendingSyncCount: (n) => setPendingSyncCount(n),
+    setSyncAuditLogs,
+    fetchTopics: () => fetchTopics(),
+  });
 
   // Sync engine: offline queue replay, delta sync, pipeline jobs, and the
   // 60s cadence (see useSyncEngine for the consolidation rationale and the
@@ -1374,17 +1384,7 @@ export default function Dashboard() {
 
           {/* Offline Cache Manager Button */}
           <button
-            onClick={async () => {
-              const [metrics, quota, auditLogs] = await Promise.all([
-                getOfflineStorageMetrics(),
-                getStorageQuotaEstimate(),
-                getSyncAuditHistory(20),
-              ]);
-              setOfflineMetrics(metrics);
-              setStorageQuota(quota);
-              setSyncAuditLogs(auditLogs);
-              setShowOfflineModal(true);
-            }}
+            onClick={() => openOfflineModal()}
             title="Manage IndexedDB and LocalStorage offline caches and backup offline intelligence archive"
             className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-cyan-300 transition flex items-center space-x-1"
           >
@@ -2277,67 +2277,14 @@ export default function Dashboard() {
             <div className="space-y-3 pt-2">
               <div className="flex flex-wrap gap-2">
                 <button
-                  onClick={async () => {
-                  // Fail closed: this handler reads five IndexedDB stores plus
-                  // localStorage fallbacks; any rejection would otherwise be an
-                  // unhandled promise and the button a silent no-op. Mirror the
-                  // import handler's failure UX (alert + keep state intact).
-                  try {
-                    const idbTopics = await getTopicsFromIndexedDB();
-                    const idbBookmarks = await getBookmarksFromIndexedDB();
-                    const idbSources = await getSourcesFromIndexedDB();
-                    const idbNotes = await getBookmarkAnnotationsFromIndexedDB();
-                    const idbQueue = await getSyncQueueFromIndexedDB();
-                    const bookmarksToSave = idbBookmarks.length > 0 ? idbBookmarks : bookmarkedIds;
-                    const sourcesToSave = idbSources.length > 0 ? idbSources : feedSources;
-                    const notesList = Object.values(idbNotes).length > 0 ? Object.values(idbNotes) : Object.values(bookmarkAnnotations);
-                    const queueToSave = idbQueue.length > 0 ? idbQueue : JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-                    const blob = new Blob(
-                      [
-                        JSON.stringify(
-                          {
-                            exported_at: new Date().toISOString(),
-                            topics: idbTopics,
-                            bookmarks: bookmarksToSave,
-                            sources: sourcesToSave,
-                            annotations: notesList,
-                            syncQueue: queueToSave,
-                          },
-                          null,
-                          2
-                        ),
-                      ],
-                      {
-                        type: "application/json",
-                      }
-                    );
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = `omnifeed_offline_vault_${new Date().toISOString().slice(0, 10)}.json`;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  } catch (err) {
-                    alert(`Failed to export vault: ${err instanceof Error ? err.message : "unknown error"}`);
-                  }
-                  }}
+                  onClick={() => exportVault()}
                   className="px-3 py-2 text-xs font-semibold bg-cyan-900/40 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-700/60 rounded transition flex items-center space-x-1.5"
                 >
                   <span>📦 Export Offline Vault</span>
                 </button>
 
                 <button
-                  onClick={async () => {
-                    const result = await compactOfflineVault(30);
-                    const [m, q] = await Promise.all([
-                      getOfflineStorageMetrics(),
-                      getStorageQuotaEstimate(),
-                    ]);
-                    setOfflineMetrics(m);
-                    setStorageQuota(q);
-                    setLiveAlert(`🗜️ Compacted vault: pruned ${result.detailsPruned} unbookmarked detail caches (${result.remainingDetails} preserved)`);
-                    setTimeout(() => setLiveAlert(null), 3500);
-                  }}
+                  onClick={() => compactVault()}
                   title="Prunes oldest unbookmarked story details while strictly preserving all bookmarked topics, custom notes, and pending offline sync actions"
                   className="px-3 py-2 text-xs font-semibold bg-amber-950/40 hover:bg-amber-950/60 text-amber-300 border border-amber-800/60 rounded transition flex items-center space-x-1.5"
                 >
@@ -2345,104 +2292,35 @@ export default function Dashboard() {
                 </button>
 
                 <button
-                  onClick={async () => {
-                    if (confirm("Purge IndexedDB and LocalStorage offline caches? Fresh data will be cached on subsequent requests.")) {
-                      await clearOfflineIndexedDB();
-                      localStorage.removeItem("omnifeed_cached_topics");
-                      const [m, q] = await Promise.all([
-                        getOfflineStorageMetrics(),
-                        getStorageQuotaEstimate(),
-                      ]);
-                      setOfflineMetrics(m);
-                      setStorageQuota(q);
-                    }
-                  }}
+                  onClick={() => purgeCache()}
                   className="px-3 py-2 text-xs font-semibold bg-rose-950/40 hover:bg-rose-950/60 text-rose-300 border border-rose-800/60 rounded transition flex items-center space-x-1.5"
                 >
                   <span>🧹 Purge Offline Cache</span>
                 </button>
 
                 <button
-                  onClick={async () => {
-                    setLiveAlert("Pre-caching all topic deep-dives for offline inspection...");
-                    let cachedCount = 0;
-                    for (const t of topics) {
-                      try {
-                        const res = await fetch(`${API_BASE}/api/topics/${t.id}`);
-                        if (res.ok) {
-                          const data = await res.json();
-                          await saveTopicDetailToIndexedDB(t.id, data);
-                          cachedCount += 1;
-                        }
-                      } catch (_) { /* per-topic isolation: one failed pre-cache must not abort the rest of the bulk warm-up */ }
-                    }
-                    const m = await getOfflineStorageMetrics();
-                    setOfflineMetrics(m);
-                    setLiveAlert(`Successfully pre-cached ${cachedCount} topic deep-dives!`);
-                    setTimeout(() => setLiveAlert(null), 3500);
-                  }}
+                  onClick={() => precacheDeepDives()}
                   title="Pre-fetch and persist deep-dive stories, narrative timelines, and correlated articles into IndexedDB"
                   className="px-3 py-2 text-xs font-semibold bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-700/60 rounded transition flex items-center space-x-1.5"
                 >
                   <span>⬇️ Pre-Cache All Deep-Dives</span>
                 </button>
 
-                <label className="px-3 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/80 rounded transition flex items-center space-x-1.5 cursor-pointer">
-                  title="Import a previously exported JSON vault: restores topics, bookmarks, notes, feeds, and queued sync actions"
+                <label className="px-3 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-800/80 rounded transition flex items-center space-x-1.5 cursor-pointer" title="Import a previously exported JSON vault: restores topics, bookmarks, notes, feeds, and queued sync actions">
                   <span>📥 Import Vault</span>
                   <input
                     type="file"
                     accept=".json"
                     className="hidden"
                     onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      try {
-                        const text = await file.text();
-                        const parsed = JSON.parse(text);
-                        const result = await importOfflineVault(parsed);
-                        fetchTopics();
-                        if (Array.isArray(parsed.bookmarks) && parsed.bookmarks.length > 0) {
-                          setBookmarkedIds(parsed.bookmarks);
-                          localStorage.setItem("omnifeed_bookmarks", JSON.stringify(parsed.bookmarks));
-                        }
-                        if (Array.isArray(parsed.sources) && parsed.sources.length > 0) {
-                          setFeedSources(parsed.sources);
-                          localStorage.setItem("omnifeed_sources_cache", JSON.stringify(parsed.sources));
-                        }
-                        if (Array.isArray(parsed.annotations) && parsed.annotations.length > 0) {
-                          const noteMap: Record<number, BookmarkAnnotation> = {};
-                          for (const a of parsed.annotations) {
-                            if (a && a.topic_id) noteMap[a.topic_id] = a;
-                          }
-                          setBookmarkAnnotations((prev) => {
-                            const merged = { ...prev, ...noteMap };
-                            localStorage.setItem("omnifeed_bookmark_annotations", JSON.stringify(merged));
-                            return merged;
-                          });
-                        }
-                        if (Array.isArray(parsed.syncQueue) && parsed.syncQueue.length > 0) {
-                          localStorage.setItem("omnifeed_sync_queue", JSON.stringify(parsed.syncQueue));
-                          await saveSyncQueueToIndexedDB(parsed.syncQueue);
-                          setPendingSyncCount(parsed.syncQueue.length);
-                        }
-                        const metrics = await getOfflineStorageMetrics();
-                        setOfflineMetrics(metrics);
-                        setLiveAlert(`Vault imported: ${result.topicsImported} topics, ${result.sourcesImported || 0} feeds, ${result.annotationsImported || 0} notes, ${result.bookmarksImported || 0} bookmarks, and ${result.syncQueueImported || 0} queued actions restored.`);
-                        setTimeout(() => setLiveAlert(null), 3000);
-                      } catch {
-                        alert("Failed to import vault file. Ensure it is a valid JSON vault.");
-                      }
+                      await importVault(e.target.files?.[0]);
                       e.target.value = "";
                     }}
                   />
                 </label>
 
                 <button
-                  onClick={async () => {
-                    const metrics = await getOfflineStorageMetrics();
-                    setOfflineMetrics(metrics);
-                  }}
+                  onClick={() => refreshMetrics()}
                   className="px-3 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded transition flex items-center space-x-1.5"
                 >
                   <span>🔄 Refresh Metrics</span>
@@ -2569,8 +2447,7 @@ export default function Dashboard() {
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">
-                    title="Display name for the feed as it appears in the source list"
+                  <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1" title="Display name for the feed as it appears in the source list">
                     Feed Name / Publication
                   </label>
                   <input
@@ -2582,8 +2459,7 @@ export default function Dashboard() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">
-                    title="Category used for grouping and sentiment cross-referencing"
+                  <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1" title="Category used for grouping and sentiment cross-referencing">
                     Feed Type
                   </label>
                   <select
@@ -2601,8 +2477,7 @@ export default function Dashboard() {
                 </div>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">
-                  title="RSS or Atom URL of the feed; leave empty for non-HTTP listeners (firehose sources)"
+                <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1" title="RSS or Atom URL of the feed; leave empty for non-HTTP listeners (firehose sources)">
                   RSS / Atom Feed URL
                 </label>
                 <input
