@@ -2,6 +2,14 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.29] - 2026-12-08
+
+### Verified (Section 4 exhaustive sweep)
+
+- **Full API re-sweep green**: `qa_api_sweep.py` — 19 calls, 0 non-2xx, including the `[QA-AUDIT-TEST]` create/delete CRUD cycle (test feed cleaned up), heartbeat, firehose simulation, sync pipeline, delta, export, entities, and summarize. Backend healthy at v1.0.28 throughout.
+- **Interactive QA green across every surface** post-decomposition: Feeds modal, Offline Vault modal, Export menu, Keyboard Shortcuts modal, Audio settings popover, and the topic deep-dive modal (entities / timeline / articles / summary sections all render). Controls exercised: OLED toggle, category filter, search. Zero console errors, zero page errors, zero 4xx/5xx.
+- Harness lesson recorded (third occurrence): `innerText` applies CSS `text-transform`, so label probes must be case-insensitive — an earlier "missing deep-dive" report was this artifact, not a defect.
+
 ## [1.0.28] - 2026-12-08
 
 ### Changed
