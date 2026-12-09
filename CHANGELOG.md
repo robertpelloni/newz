@@ -2,6 +2,14 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.22] - 2026-12-08
+
+### Changed
+
+- **`useFeedSources` extraction** (Dashboard decomposition milestone): feed management state (sources list, health badge, subscribe form) and every action — add / delete / ping / heartbeat / ping-all / OPML export+import — moved from `page.tsx` into `frontend/src/hooks/useFeedSources.ts`, ~330 lines out of the component. The sources load path (`refreshSources`) now owns its API -> IndexedDB -> localStorage fallback chain inside the hook, so `fetchSystemData` only orchestrates status+pulse. Offline add/delete stay queue-reconciled (URL-deduped) exactly as before.
+- Consolidated four inline modal action bodies into named hook functions; `FeedSource` type ownership moved to the hook (page re-exports for compatibility).
+- Verified: eslint + production build clean; live modal smoke renders all seven sections/actions, the fail-closed validation path works through the hook, and zero 4xx/5xx were observed.
+
 ## [1.0.21] - 2026-12-08
 
 ### Fixed

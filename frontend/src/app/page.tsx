@@ -5,21 +5,18 @@ import { useAudioAlerts } from "../hooks/useAudioAlerts";
 import { useBookmarks } from "../hooks/useBookmarks";
 import { useSyncEngine } from "../hooks/useSyncEngine";
 import { useOfflineVault } from "../hooks/useOfflineVault";
+import { useFeedSources } from "../hooks/useFeedSources";
 import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
   getTopicsFromIndexedDB,
   saveTopicDetailToIndexedDB,
   getTopicDetailFromIndexedDB,
-  saveSourcesToIndexedDB,
-  getSourcesFromIndexedDB,
   saveSyncQueueToIndexedDB,
   recordSyncAuditEntry,
   getSyncAuditHistory,
   clearSyncAuditHistory,
-  reconcileSyncQueue,
   SyncAuditEntry,
-  SyncQueueAction,
 } from "../utils/offlineStore";
 
 // Exported: shared UI data shapes (useSyncEngine and future hooks type
@@ -91,16 +88,10 @@ interface TopicDetail {
   }>;
 }
 
-export interface FeedSource {
-  id: number;
-  name: string;
-  type: string;
-  url: string;
-  active: boolean;
-  article_count?: number;
-  status?: string;
-  latency_ms?: number;
-}
+// FeedSource moved into useFeedSources (v1.0.22) alongside the feed state it
+// types; re-exported here to keep this module's public contract stable for any
+// external importer.
+export type { FeedSource } from "../hooks/useFeedSources";
 
 
 // Nested-ternary extraction (v1.0.12 style debt): ternary chains embedded
@@ -194,22 +185,38 @@ export default function Dashboard() {
   const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
   const [selectedEntityFilter, setSelectedEntityFilter] = useState<string | null>(null);
 
-  // Custom Feed Management State
-  const [showFeedsModal, setShowFeedsModal] = useState<boolean>(false);
-  const [feedSources, setFeedSources] = useState<FeedSource[]>([]);
-  const [feedHealthSummary, setFeedHealthSummary] = useState<{
-    total: number;
-    healthy: number;
-    degraded: number;
-    unreachable: number;
-    uptimePct: number;
-    avgLatency: number;
-  } | null>(null);
-  const [newFeedName, setNewFeedName] = useState<string>("");
-  const [newFeedUrl, setNewFeedUrl] = useState<string>("");
-  const [newFeedType, setNewFeedType] = useState<string>("tech");
-  const [feedSubmitError, setFeedSubmitError] = useState<string | null>(null);
-  const [isAddingFeed, setIsAddingFeed] = useState<boolean>(false);
+  // Feed management state + actions (sources, health badge, subscribe form,
+  // add/delete/ping/heartbeat/ping-all/OPML) now live in useFeedSources (v1.0.22).
+  // setPendingSyncCount is lazily wrapped: the getter closes over useSyncEngine's
+  // setter, declared two hooks later and only invoked post-mount (TDZ-safe).
+  const {
+    feedSources,
+    setFeedSources,
+    feedHealthSummary,
+    showFeedsModal,
+    setShowFeedsModal,
+    newFeedName,
+    setNewFeedName,
+    newFeedUrl,
+    setNewFeedUrl,
+    newFeedType,
+    setNewFeedType,
+    feedSubmitError,
+    isAddingFeed,
+    pingingSourceId,
+    refreshSources,
+    addFeed: handleAddFeed,
+    pingSource: handlePingSource,
+    deleteFeed: handleDeleteFeed,
+    heartbeat: handleHeartbeat,
+    pingAll: handlePingAll,
+    exportOpml,
+    importOpml,
+  } = useFeedSources({
+    isOffline,
+    onAlert: setLiveAlert,
+    setPendingSyncCount: () => setPendingSyncCount,
+  });
 
   // Offline cache modal + metrics now live in useOfflineVault (v1.0.21).
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
@@ -594,204 +601,18 @@ export default function Dashboard() {
       const pulseUrl = new URL(`${API_BASE}/api/sentiment/pulse`);
       if (activeCat !== "All") pulseUrl.searchParams.append("category", activeCat);
 
-      const [resStatus, resPulse, resSources] = await Promise.all([
+      const [resStatus, resPulse] = await Promise.all([
         fetch(`${API_BASE}/api/system/status`),
-        fetch(pulseUrl.toString()),
-        fetch(`${API_BASE}/api/sources`)
+        fetch(pulseUrl.toString())
       ]);
       if (resStatus.ok) setStatus(await resStatus.json());
       if (resPulse.ok) setPulse(await resPulse.json());
-      if (resSources.ok) {
-        const sourcesData = await resSources.json();
-        setFeedSources(sourcesData);
-        localStorage.setItem("omnifeed_sources_cache", JSON.stringify(sourcesData));
-        await saveSourcesToIndexedDB(sourcesData);
-      }
 
-      // Check feed health summary
-      fetch(`${API_BASE}/api/sources/health-summary`)
-        .then((r) => r.ok ? r.json() : null)
-        .then((health) => {
-          if (health) {
-            setFeedHealthSummary({
-              total: health.total_sources,
-              healthy: health.healthy_count,
-              degraded: health.degraded_count,
-              unreachable: health.unreachable_count,
-              uptimePct: health.uptime_percentage,
-              avgLatency: health.average_latency_ms,
-            });
-            try {
-              localStorage.setItem("omnifeed_sources_health_summary", JSON.stringify(health));
-            } catch (_) { /* health summary cache mirror; live badge state comes from the fetch result */ }
-          }
-        })
-        .catch(() => { /* SAFETY: background telemetry refresh failure is tolerable; the outer catch reports fetch errors and the UI keeps last-known values */ });
+      // Sources + health-summary load (with the API -> IndexedDB ->
+      // localStorage fallback chain) now lives in useFeedSources.refreshSources.
+      await refreshSources();
     } catch (e) {
       console.error("Error fetching status or pulse:", e);
-      const idbSources = await getSourcesFromIndexedDB();
-      if (idbSources && idbSources.length > 0) {
-        setFeedSources(idbSources);
-      } else {
-        const cached = localStorage.getItem("omnifeed_sources_cache");
-        if (cached) {
-          try { setFeedSources(JSON.parse(cached)); } catch { /* stale/corrupt cache entry is discarded and refetched live */ }
-        }
-      }
-    }
-  };
-
-  const handleAddFeed = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setFeedSubmitError(null);
-    if (!newFeedName.trim() || !newFeedUrl.trim()) {
-      setFeedSubmitError("Please specify both a feed name and a valid URL.");
-      return;
-    }
-    setIsAddingFeed(true);
-    try {
-      if (isOffline) {
-        // Enqueue feed subscription while offline
-        const simulatedSource: FeedSource = {
-          id: Date.now(),
-          name: newFeedName.trim(),
-          url: newFeedUrl.trim(),
-          type: newFeedType,
-          active: true,
-          article_count: 0,
-        };
-        const updated = [...feedSources, simulatedSource];
-        setFeedSources(updated);
-        localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-        await saveSourcesToIndexedDB(updated);
-
-        // Reconcile instead of blind-push: re-queueing the same feed offline
-        // used to stack duplicates (reconcileSyncQueue dedupes by payload URL).
-        const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-        const merged = reconcileSyncQueue(queue, [{
-          type: "add_feed",
-          timestamp: new Date().toISOString(),
-          payload: {
-            name: newFeedName.trim(),
-            url: newFeedUrl.trim(),
-            type: newFeedType,
-          },
-        }]);
-        localStorage.setItem("omnifeed_sync_queue", JSON.stringify(merged));
-        await saveSyncQueueToIndexedDB(merged);
-        setPendingSyncCount(merged.length);
-        setNewFeedName("");
-        setNewFeedUrl("");
-        setLiveAlert("Feed subscription queued for sync once back online.");
-        setTimeout(() => setLiveAlert(null), 3000);
-      } else {
-        const res = await fetch(`${API_BASE}/api/sources`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: newFeedName.trim(),
-            url: newFeedUrl.trim(),
-            type: newFeedType,
-          }),
-        });
-        if (!res.ok) {
-          const err = await res.json();
-          setFeedSubmitError(err.detail || "Failed to register feed.");
-        } else {
-          const created = await res.json();
-          const updated = [...feedSources.filter((s) => s.id !== created.id), created];
-          setFeedSources(updated);
-          localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-          await saveSourcesToIndexedDB(updated);
-          setNewFeedName("");
-          setNewFeedUrl("");
-        }
-      }
-    } catch {
-      // If network fails during online attempt, gracefully enqueue
-      // (reconciled: a retried offline add must not stack duplicate entries).
-      const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-      const merged = reconcileSyncQueue(queue, [{
-        type: "add_feed",
-        timestamp: new Date().toISOString(),
-        payload: {
-          name: newFeedName.trim(),
-          url: newFeedUrl.trim(),
-          type: newFeedType,
-        },
-      }]);
-      localStorage.setItem("omnifeed_sync_queue", JSON.stringify(merged));
-      setPendingSyncCount(merged.length);
-      setLiveAlert("Network unreachable: Feed queued for background sync.");
-      setTimeout(() => setLiveAlert(null), 3000);
-    } finally {
-      setIsAddingFeed(false);
-    }
-  };
-
-  const [pingingSourceId, setPingingSourceId] = useState<number | null>(null);
-
-  const handlePingSource = async (id: number) => {
-    setPingingSourceId(id);
-    try {
-      const res = await fetch(`${API_BASE}/api/sources/${id}/ping`, { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        setFeedSources((prev) => {
-          const updated = prev.map((s) =>
-            s.id === id ? { ...s, status: data.status, latency_ms: data.latency_ms } : s
-          );
-          try {
-            localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-          } catch (_) { /* per-source status mirror; reconstructible from /api/sources on reload */ }
-          return updated;
-        });
-      }
-    } catch (e) {
-      console.error("Feed ping failed:", e);
-      setFeedSources((prev) => {
-        const updated = prev.map((s) => (s.id === id ? { ...s, status: "unreachable" } : s));
-        try {
-          localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-        } catch (_) { /* offline status fallback mirror; reconstructible from /api/sources on reload */ }
-        return updated;
-      });
-    } finally {
-      setPingingSourceId(null);
-    }
-  };
-
-  const handleDeleteFeed = async (id: number) => {
-    if (!confirm("Are you sure you want to unsubscribe from this feed source?")) return;
-    try {
-      if (isOffline) {
-        const updated = feedSources.filter(s => s.id !== id);
-        setFeedSources(updated);
-        localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-        await saveSourcesToIndexedDB(updated);
-
-        const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-        queue.push({
-          type: "delete_feed",
-          timestamp: new Date().toISOString(),
-          source_id: id,
-        });
-        localStorage.setItem("omnifeed_sync_queue", JSON.stringify(queue));
-        await saveSyncQueueToIndexedDB(queue);
-        setPendingSyncCount(queue.length);
-        setLiveAlert("Feed removal queued for sync once back online.");
-        setTimeout(() => setLiveAlert(null), 3000);
-      } else {
-        const res = await fetch(`${API_BASE}/api/sources/${id}`, { method: "DELETE" });
-        if (res.ok) {
-          const updated = feedSources.filter(s => s.id !== id);
-          setFeedSources(updated);
-          localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-          await saveSourcesToIndexedDB(updated);
-        }
-      }
-    } catch (e) {
-      console.error("Failed to delete feed:", e);
     }
   };
 
@@ -2513,15 +2334,7 @@ export default function Dashboard() {
                 <div className="flex items-center space-x-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const downloadUrl = `${API_BASE}/api/sources/opml`;
-                      const a = document.createElement("a");
-                      a.href = downloadUrl;
-                      a.download = `omnifeed-subscriptions-${new Date().toISOString().slice(0, 10)}.opml`;
-                      a.click();
-                      setLiveAlert("OPML subscriptions exported successfully!");
-                      setTimeout(() => setLiveAlert(null), 3000);
-                    }}
+                    onClick={exportOpml}
                     title="Export feed subscriptions as standard OPML 2.0 XML document"
                     className="px-2 py-1 text-[10px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded transition flex items-center space-x-1"
                   >
@@ -2540,27 +2353,7 @@ export default function Dashboard() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        try {
-                          const xmlContent = await file.text();
-                          const res = await fetch(`${API_BASE}/api/sources/opml`, {
-                            method: "POST",
-                            headers: { "Content-Type": "application/xml" },
-                            body: xmlContent,
-                          });
-                          if (res.ok) {
-                            const data = await res.json();
-                            setLiveAlert(`Imported ${data.imported_count} new feeds (${data.existing_count} existing).`);
-                            setTimeout(() => setLiveAlert(null), 4000);
-                            await fetchSystemData();
-                          } else {
-                            const errData = await res.json();
-                            setLiveAlert(`OPML import failed: ${errData.detail || "Invalid format"}`);
-                            setTimeout(() => setLiveAlert(null), 4000);
-                          }
-                        } catch {
-                          setLiveAlert("Failed to process OPML file.");
-                          setTimeout(() => setLiveAlert(null), 3000);
-                        }
+                        await importOpml(file);
                         e.target.value = "";
                       }}
                     />
@@ -2568,38 +2361,7 @@ export default function Dashboard() {
 
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        const res = await fetch(`${API_BASE}/api/sources/heartbeat`, { method: "POST" });
-                        if (res.ok) {
-                          const data = await res.json();
-                          setFeedHealthSummary({
-                            total: data.total_sources,
-                            healthy: data.healthy_count,
-                            degraded: data.degraded_count,
-                            unreachable: data.unreachable_count,
-                            uptimePct: data.uptime_percentage,
-                            avgLatency: data.average_latency_ms,
-                          });
-                          if (Array.isArray(data.sources)) {
-                            setFeedSources((prev) => {
-                              const updated = prev.map((s) => {
-                                const found = data.sources.find((p: any) => p.id === s.id);
-                                return found ? { ...s, status: found.status, latency_ms: found.latency_ms } : s;
-                              });
-                              try {
-                                localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-                              } catch (_) { /* source status mirror during pipeline refresh; reconstructible from /api/sources */ }
-                              return updated;
-                            });
-                          }
-                          setLiveAlert(`💓 Heartbeat completed: ${data.uptime_percentage}% uptime across ${data.total_sources} feeds (${data.average_latency_ms}ms avg)`);
-                          setTimeout(() => setLiveAlert(null), 3500);
-                        }
-                      } catch (e) {
-                        console.error("Heartbeat probe failed:", e);
-                      }
-                    }}
+                    onClick={handleHeartbeat}
                     title="Run an automated health heartbeat across all registered feed sources and refresh global diagnostics"
                     className="px-2 py-1 text-[10px] font-semibold bg-cyan-950/60 hover:bg-cyan-900/80 text-cyan-300 border border-cyan-800 rounded transition flex items-center space-x-1"
                   >
@@ -2608,28 +2370,7 @@ export default function Dashboard() {
 
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        const res = await fetch(`${API_BASE}/api/sources/ping-all`, { method: "POST" });
-                        if (res.ok) {
-                          const pingResults: Array<{ id: number; status: string; latency_ms: number }> = await res.json();
-                          setFeedSources((prev) => {
-                            const updated = prev.map((s) => {
-                              const found = pingResults.find((p) => p.id === s.id);
-                              return found ? { ...s, status: found.status, latency_ms: found.latency_ms } : s;
-                            });
-                            try {
-                              localStorage.setItem("omnifeed_sources_cache", JSON.stringify(updated));
-                            } catch (_) { /* source status mirror during pipeline refresh; reconstructible from /api/sources */ }
-                            return updated;
-                          });
-                          setLiveAlert("Health diagnostics updated for all feed sources.");
-                          setTimeout(() => setLiveAlert(null), 3000);
-                        }
-                      } catch (e) {
-                        console.error("Bulk ping failed:", e);
-                      }
-                    }}
+                    onClick={handlePingAll}
                     title="Probe latency and reachability across all registered feed sources concurrently"
                     className="px-2 py-1 text-[10px] font-semibold bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border border-emerald-800 rounded transition flex items-center space-x-1"
                   >

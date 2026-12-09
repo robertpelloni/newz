@@ -17,7 +17,7 @@ import {
   type BookmarkAnnotation,
   type SyncAuditEntry,
 } from "../utils/offlineStore";
-import type { FeedSource } from "../app/page";
+import type { FeedSource } from "./useFeedSources";
 import { API_BASE } from "../utils/apiBase";
 
 /**
