@@ -183,3 +183,36 @@
 - [x] Intermittent delta sync deep story ingestion & pre-caching pipeline into IndexedDB (v1.0.3).
 
 - [x] Orchestrated autopilot ingestion pipeline endpoint (`POST /api/sync/pipeline`), cycle tracking, and sync audit logging (v1.0.4).
+
+## Audit-Informed Backlog (v1.0.30, multi-model critique 2026-12-09)
+
+Sourced from the dual-agent E2E audit cycle and a blunt multi-model
+(Gemini + ChatGPT-perspective) architecture critique. Items already
+covered elsewhere were verified and excluded: API binding defaults to
+127.0.0.1 (v1.0.19), OPML export/import, per-source health badge +
+heartbeat telemetry.
+
+- [ ] **P1: Ingestion dead-letter tracking** - persist per-source
+  fetch/parse failures (URL, status, error class, timestamp) and surface
+  them in the Feeds modal diagnostics instead of dropping them silently.
+  "Silent feed rot" is the top reviewer complaint: users cannot tell why
+  intelligence went stale.
+
+- [ ] **P1: Backup/restore runbook + one-click snapshot** - documented
+  and scripted PostgreSQL dump/restore, verified against a fresh install
+  (critique: self-hosted setups lack automated backups; disk-full or a
+  killed write currently has no recovery path).
+
+- [ ] **P2: Migration idempotency & startup gating test** - verify
+  Alembic migrations run with locking before the API accepts traffic and
+  test a real version-skipped upgrade (e.g. v1.0.29 -> future) against
+  sample data. Desktop users upgrade across multiple versions.
+
+- [ ] **P2: Single written sync rule for client storage** - one doc +
+  invariant tests covering localStorage/IndexedDB/server reconciliation
+  under WS out-of-order events, reconnect-after-sleep, and local mutation
+  conflicts (critique: split source-of-truth hazard).
+
+- [ ] **P2: Adversarial ingestion failure tests** - dead feeds, malformed
+  XML, rate-limit responses, DB disconnect mid-pipeline, clock skew
+  dedup (unique constraints on external IDs already exist? verify).

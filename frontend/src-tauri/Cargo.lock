@@ -2127,7 +2127,7 @@ dependencies = [
 
 [[package]]
 name = "omnifeed"
-version = "1.0.16"
+version = "1.0.29"
 dependencies = [
  "serde",
  "serde_json",

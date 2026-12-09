@@ -2,6 +2,21 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.30] - 2026-12-09
+
+### Fixed (found by the dual-agent audit cycle)
+
+- **Dev-server wedge incident**: the live `next dev` process degraded into a mixed stale state (HTML shell rendered an old compiled bundle - e.g. a version string since removed from source - while two referenced JS chunks returned 400, so the app mounted no interactivity). Root-caused via cache-disabled CDP reload (proving server-side, not a stale client cache) and resolved by an exact-PID restart of the frontend through the tray's idempotent `--start` (v1.0.27 path: backend probed and skipped, frontend respawned with log capture). Full recovery verified in the CDP audit tab: 9 topic cards, API-driven version badge v1.0.30-ready, Live WS, zero 4xx/5xx, zero console errors. The `distDir: .next-tauri` guard held (no build clobber evidence); the wedge was internal HMR state drift.
+
+### Verified (Edge CDP :9222 dual-agent audit)
+
+- **Local primary audit green**: dedicated CDP audit tab with Runtime/Log/Network telemetry - all six interactive surfaces (Feeds modal, Offline Vault, Export menu, Keyboard Shortcuts, Audio popover, Deep-dive modal incl. entities/timeline/articles/summary) render and operate; edge states pass (empty-result filter, rapid-click sync x3); zero 4xx/5xx; zero console/page errors. Existing user tabs untouched (new audit tab only).
+- **Cross-agent channel status**: Muse.ai tab is logged out at its landing page (no composer) - dispatch blocked, left untouched. Multi-model consensus delivered instead via a Gemini channel: blunt critique covering split source-of-truth (PostgreSQL vs IndexedDB/localStorage vs WS), single-node ingestion/serving coupling, agent-velocity vs. invariant risk, silent feed-rot observability gap, migration/idempotency and backup/restore gaps, and a ranked next-step list.
+
+### Documented
+
+- `TODO.md`: audit-informed backlog added (dead-letter tracking, backup/restore runbook, migration idempotency test, written client-storage sync rule, adversarial ingestion failure tests).
+
 ## [1.0.29] - 2026-12-08
 
 ### Verified (Section 4 exhaustive sweep)
