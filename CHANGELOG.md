@@ -2,6 +2,14 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.25] - 2026-12-08
+
+### Changed
+
+- **`useSystemControls` extraction — Dashboard decomposition COMPLETE**: the toolbar control actions (manual sync with offline queue + Background Sync registration, firehose pulse simulation, backend shutdown) and their busy flags moved from `page.tsx` into `frontend/src/hooks/useSystemControls.ts`. The WS transport lifecycle deliberately stays in `page.tsx` (transport infra, not a control).
+- With this hook, all eight feature hooks are extracted (`useAudioAlerts`, `useBookmarks`, `useSyncEngine`, `useOfflineVault`, `useFeedSources`, `useTopicDetail`, `useExportMenu`, `useSystemControls`) — the decomposition milestone started at v1.0.9 is done. One orphaned import removed.
+- Verified: eslint + `tsc --noEmit` + production build clean; live smoke proves each control end-to-end at the request level — sync dispatches `POST /api/actions/sync`, firehose dispatches `POST /api/firehose/simulate` followed by the full refresh chain, and shutdown's confirm dialog was exercised and safely dismissed with the backend staying alive (200).
+
 ## [1.0.24] - 2026-12-08
 
 ### Changed

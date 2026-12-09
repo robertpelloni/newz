@@ -8,11 +8,11 @@ import { useOfflineVault } from "../hooks/useOfflineVault";
 import { useFeedSources } from "../hooks/useFeedSources";
 import { useTopicDetail } from "../hooks/useTopicDetail";
 import { useExportMenu } from "../hooks/useExportMenu";
+import { useSystemControls } from "../hooks/useSystemControls";
 import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
   getTopicsFromIndexedDB,
-  saveSyncQueueToIndexedDB,
   recordSyncAuditEntry,
   getSyncAuditHistory,
   clearSyncAuditHistory,
@@ -85,8 +85,6 @@ export default function Dashboard() {
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [isFirehosing, setIsFirehosing] = useState<boolean>(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsReconnectAttempts, setWsReconnectAttempts] = useState<number>(0);
   const [liveAlert, setLiveAlert] = useState<string | null>(null);
@@ -209,6 +207,25 @@ export default function Dashboard() {
     topics,
     bookmarkedIds,
     bookmarkAnnotations,
+  });
+
+  // Toolbar control actions (sync / firehose pulse / shutdown) now live in
+  // useSystemControls (v1.0.25); handlers keep their historical names via
+  // alias so the toolbar JSX is untouched. fetchSystemData/fetchTopics are
+  // lazily wrapped: the wrappers close over const bindings declared further
+  // down and are only invoked post-mount (TDZ-safe).
+  const {
+    isSyncing,
+    isFirehosing,
+    sync: handleSync,
+    firehosePulse: handleFirehosePulse,
+    shutdown: handleShutdown,
+  } = useSystemControls({
+    isOffline,
+    onAlert: setLiveAlert,
+    setPendingSyncCount: () => setPendingSyncCount,
+    refreshSystemData: () => fetchSystemData(),
+    refreshTopics: () => fetchTopics(),
   });
 
   // Offline cache modal + metrics now live in useOfflineVault (v1.0.21).
@@ -701,72 +718,6 @@ export default function Dashboard() {
       }
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSync = async () => {
-    setIsSyncing(true);
-    try {
-      if (isOffline) {
-        // Queue action for offline replay
-        const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-        queue.push({ type: "sync_feeds", timestamp: new Date().toISOString() });
-        localStorage.setItem("omnifeed_sync_queue", JSON.stringify(queue));
-        await saveSyncQueueToIndexedDB(queue);
-        setPendingSyncCount(queue.length);
-
-        // Register Background Sync if supported
-        if ("serviceWorker" in navigator && "SyncManager" in window) {
-          navigator.serviceWorker.ready.then((reg: any) => {
-            if (reg.sync) {
-              reg.sync.register("sync-omnifeed-queue").catch(() => { /* SAFETY: Background Sync can be unsupported/denied; the foreground replay path drains the queue */ });
-            }
-          }).catch(() => { /* SAFETY: if the service worker never becomes ready the app still runs; offline caching is an enhancement */ });
-        }
-
-        setLiveAlert("Offline: Ingestion sync queued to execute once back online.");
-        setTimeout(() => setLiveAlert(null), 3000);
-      } else {
-        await fetch(`${API_BASE}/api/actions/sync`, { method: "POST" });
-        await fetchSystemData();
-        await fetchTopics();
-      }
-    } catch (e) {
-      console.error("Sync error:", e);
-      const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
-      queue.push({ type: "sync_feeds", timestamp: new Date().toISOString() });
-      localStorage.setItem("omnifeed_sync_queue", JSON.stringify(queue));
-      await saveSyncQueueToIndexedDB(queue);
-      setPendingSyncCount(queue.length);
-      setLiveAlert("Network failure: Ingestion sync queued for background retry.");
-      setTimeout(() => setLiveAlert(null), 3000);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const handleFirehosePulse = async () => {
-    setIsFirehosing(true);
-    try {
-      await fetch(`${API_BASE}/api/firehose/simulate`, { method: "POST" });
-      await fetchSystemData();
-      await fetchTopics();
-    } catch (e) {
-      console.error("Firehose error:", e);
-    } finally {
-      setIsFirehosing(false);
-    }
-  };
-
-  const handleShutdown = async () => {
-    if (confirm("Are you sure you want to quit the backend server?")) {
-      try {
-        await fetch(`${API_BASE}/api/system/shutdown`, { method: "POST" });
-        alert("Backend server has been signaled to shut down.");
-        fetchSystemData();
-      } catch (e) {
-        console.error("Shutdown error:", e);
-      }
     }
   };
 

@@ -78,9 +78,10 @@
 - [x] Pipeline cycle parallelism: concurrent per-source fetch inside
   `run_pipeline_standalone()` (138s -> 44s) + autopilot overlap guard
   (coalesce onto in-flight job) (v1.0.7).
-- [ ] Dashboard decomposition: extract `Dashboard` (complexity 531) into feature hooks/modules before adding new UI surface.
-  - Progress: `useAudioAlerts`, `useBookmarks`, `useSyncEngine`, `useOfflineVault`,
-    `useFeedSources`, `useTopicDetail`, `useExportMenu` extracted
-    (v1.0.9-v1.0.24). Remaining candidates: firehose controls.
+- [x] Dashboard decomposition: extract `Dashboard` into feature hooks/modules.
+  - COMPLETE (v1.0.9-v1.0.25): `useAudioAlerts`, `useBookmarks`, `useSyncEngine`,
+    `useOfflineVault`, `useFeedSources`, `useTopicDetail`, `useExportMenu`,
+    `useSystemControls`. Remaining in page.tsx by design: WS transport
+    lifecycle (connectWebSocket), keyboard navigation, and the render tree.
 - [x] Data flow architecture specification and multi-source pipeline design.
 - [x] Deep architectural component specifications (Ingestion, Enrichment Pipeline, Consolidated Presentation Layer).
