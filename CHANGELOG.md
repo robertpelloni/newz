@@ -2,6 +2,13 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.28] - 2026-12-08
+
+### Changed
+
+- **Section 3 nondestructive cleanup pass**: audited every script against the current repo layout — `deploy_db.sh` (root), `scripts/build_offline_distribution.sh` (self-locating), and the ops tooling (`qa_api_sweep.py`, `qa_cdp_audit.py`, `test_offline_data_access.py`, `validate_pwa.py`, `system_tray.py`) all path correctly; `__pycache__/` is properly gitignored and nothing regenerable is tracked. The script tree was already consolidated (root kept minimal), so no archival was needed.
+- DEPLOY.md synced to reality: the tray CLI section now documents the full flag surface (`--sync`, `--open`, `--daemon` were missing), the v1.0.27 lifecycle behavior (idempotent `--start` with stale-listener sweep), the service log locations (`logs/backend.log`, `logs/next.log`), and the below-normal priority policy for all tray spawns.
+
 ## [1.0.27] - 2026-12-08
 
 ### Fixed

@@ -66,6 +66,16 @@ pip install -r scripts/requirements-ops.txt   # optional: tray icon deps
 python scripts/system_tray.py --tray          # desktop notification-area icon
 python scripts/system_tray.py --status        # one-shot health JSON
 python scripts/system_tray.py --start|--stop  # lifecycle from scripts/CI
+python scripts/system_tray.py --sync          # on-demand ingestion sync
+python scripts/system_tray.py --open          # open dashboard in browser
+python scripts/system_tray.py --daemon        # interactive console menu (no pystray needed)
+
+# Lifecycle behavior (v1.0.27): --start is idempotent (skips services that
+# are already serving) and sweeps stale listeners before respawning, so a
+# slow graceful-shutdown teardown can no longer race the respawn. Service
+# output is captured at logs/backend.log (uvicorn) and logs/next.log
+# (Next.js) so startup failures are diagnosable. All tray spawns run at
+# below-normal priority so the workstation stays responsive.
 ```
 - The tray icon shows a live health line and Start/Stop/Sync controls; it
   degrades to the console menu when pystray/Pillow are absent.
