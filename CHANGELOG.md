@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.34] - 2026-12-09
+
+### Added (Parity Program P1 completion: per-feed articles filter)
+
+- **Feed rows in the parity rail are now live filters**: clicking a feed shows only topics carrying that feed's articles; clicking again clears. Verified end-to-end - the click fires `GET /api/topics?...&source_id=N` and the grid refilters (API-verified: source 1 -> 90 topics, source 2 -> 56, baseline 219). Feed and folder rows are alternative navigation axes (Feedly/Inoreader semantics): selecting one clears the other; Today resets all filters.
+- **`GET /api/topics` gains `source_id`** (backend/main.py): a semi-join on `ArticleTopic -> Article.source_id` keeps the row grain one-per-topic (no DISTINCT needed, counts exact).
+- Also fixed during the cycle: an ESLint `eqeqeq` violation in the new fetch guard (strict equality per repo rules).
+
+### Operational notes
+
+- Port :3000 was occupied by an unrelated project's Express server (`workspace/dao`); Omnifeed's frontend is currently served on :3001 with the backend started via the documented `OMNIFEED_ALLOWED_ORIGINS` override. CORS lockdown (v1.0.x hardening) correctly blocked :3001 until the override was applied - the security posture held as designed.
+
 ## [1.0.33] - 2026-12-09
 
 ### Added (Parity Program P1: the competitor-familiar library rail)

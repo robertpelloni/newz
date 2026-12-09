@@ -1,5 +1,5 @@
 # Omnifeed Release Instructions
 
-- **Current Version:** 1.0.33
+- **Current Version:** 1.0.34
 - **Release Date:** 2026-12-08
 - **Desktop Installers:** rebuilt & verified at v1.0.29 (2026-12-09) - MSI + NSIS bundles built at below-normal priority, zero build errors. Artifacts in `frontend/src-tauri/target/release/bundle/{msi,nsis}/`.

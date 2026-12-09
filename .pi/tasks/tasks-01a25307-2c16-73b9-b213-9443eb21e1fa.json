@@ -1,5 +1,5 @@
 {
-  "nextId": 15,
+  "nextId": 16,
   "tasks": [
     {
       "id": "1",
@@ -168,6 +168,18 @@
       "createdAt": 1796719065848,
       "updatedAt": 1796723150024,
       "activeForm": "Decomposing Dashboard into feature hooks"
+    },
+    {
+      "id": "15",
+      "subject": "v1.0.34: per-feed articles filter (parity sidebar completion)",
+      "description": "Backend: /api/topics source_id semi-join filter (done). Frontend: activeSourceId state + feed-row toggle in ParitySidebar (done). Remaining: clean rebuild in progress (corrupted .next from mid-build kill), restart services, live-verify feed filter (API + click), release (CHANGELOG + version bump + commit/push).",
+      "status": "in_progress",
+      "activeForm": "Releasing v1.0.34 per-feed filter",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796849624978,
+      "updatedAt": 1796850146764
     }
   ]
 }

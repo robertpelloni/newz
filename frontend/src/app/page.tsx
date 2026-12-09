@@ -644,7 +644,7 @@ export default function Dashboard() {
       url.searchParams.append("page_size", pageSize.toString());
       url.searchParams.append("sort_by", sortBy);
       if (activeCategory !== "All") url.searchParams.append("category", activeCategory);
-      if (activeSourceId != null) url.searchParams.append("source_id", String(activeSourceId));
+      if (activeSourceId !== null) url.searchParams.append("source_id", String(activeSourceId));
       if (searchQuery.trim()) url.searchParams.append("q", searchQuery.trim());
 
       const res = await fetch(url.toString());
