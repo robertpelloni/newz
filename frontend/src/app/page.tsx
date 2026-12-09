@@ -156,6 +156,8 @@ export default function Dashboard() {
     feedSources,
     setFeedSources,
     feedHealthSummary,
+    ingestionFailures,
+    ingestionFailuresOpen,
     showFeedsModal,
     setShowFeedsModal,
     newFeedName,
@@ -2032,6 +2034,67 @@ export default function Dashboard() {
               <p className="text-xs text-slate-400 mt-1">
                 Configure news wires, custom RSS/Atom feeds, and monitor real-time channel health.
               </p>
+            </div>
+
+            {/* Dead-Letter Diagnostics (v1.0.31): surfaces the ingestion
+                failure log that previously only reached server stdout. Always
+                rendered so the green state is explicit reassurance, not an
+                empty gap the user has to interpret. */}
+            <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
+              <h4 className="text-xs font-bold uppercase text-slate-300 tracking-wider flex items-center space-x-2">
+                <span>🩺 Ingestion Health</span>
+                {ingestionFailuresOpen > 0 ? (
+                  <span
+                    className="bg-red-950 text-red-400 border border-red-800 px-2 py-0.5 rounded font-mono font-bold"
+                    title="Sources with unresolved fetch/parse failures in the dead-letter log"
+                  >
+                    ⚠️ {ingestionFailuresOpen} failing
+                  </span>
+                ) : (
+                  <span
+                    className="bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded font-mono"
+                    title="No unresolved fetch/parse failures are recorded"
+                  >
+                    ✓ all feeds clear
+                  </span>
+                )}
+              </h4>
+              <p
+                className="text-[10px] text-slate-500 mt-1"
+                title="A row is recorded when a feed cannot be fetched or parsed (timeouts, HTTP errors, malformed XML) and clears automatically when the source fetches successfully again."
+              >
+                Dead-letter log of recent fetch/parse failures. Rows clear automatically when a source recovers.
+              </p>
+              {ingestionFailures.length > 0 && (
+                <div className="mt-3 space-y-1.5">
+                  {ingestionFailures.map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex items-start justify-between gap-2 bg-slate-900 border border-red-900/50 rounded px-2.5 py-1.5 text-[10px]"
+                    >
+                      <div className="min-w-0">
+                        <div
+                          className="text-slate-200 font-semibold truncate"
+                          title={f.source_url || f.source_label || "Unknown source"}
+                        >
+                          {f.source_label || f.source_url || "Unknown source"}
+                        </div>
+                        <div className="text-red-300 font-mono truncate" title={f.message || "No detail recorded"}>
+                          {f.error_class || "error"}
+                          {f.http_status ? ` · HTTP ${f.http_status}` : ""}
+                          {f.message ? ` · ${f.message}` : ""}
+                        </div>
+                      </div>
+                      <div
+                        className="text-slate-500 whitespace-nowrap font-mono"
+                        title="When the failure was recorded (UTC)"
+                      >
+                        {f.created_at ? new Date(f.created_at).toLocaleString() : ""}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Subscribe Form */}

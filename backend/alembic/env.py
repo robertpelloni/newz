@@ -1,4 +1,5 @@
 from logging.config import fileConfig
+import os
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
@@ -8,6 +9,15 @@ from alembic import context
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+# v1.0.31: honor DATABASE_URL the way the app does (see backend/database.py).
+# Without this, ONLINE migrations silently used alembic.ini's placeholder
+# `postgresql://user:password@localhost/omnifeed` and ignored the export in
+# deploy_db.sh — a migration against a scratch DB hung on that dead endpoint,
+# which is how the mismatch surfaced. Offline mode already read the env var.
+_env_url = os.environ.get("DATABASE_URL")
+if _env_url:
+    config.set_main_option("sqlalchemy.url", _env_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

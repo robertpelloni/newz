@@ -48,6 +48,19 @@ export interface FeedHealthSummary {
   avgLatency: number;
 }
 
+/** One dead-letter row from /api/ingestion/failures (v1.0.31). nullables
+ * mirror the backend dict payload; created_at/resolved_at are ISO strings. */
+export interface IngestionFailure {
+  id: number;
+  source_label: string | null;
+  source_url: string | null;
+  error_class: string | null;
+  http_status: number | null;
+  message: string | null;
+  created_at: string | null;
+  resolved_at: string | null;
+}
+
 export interface UseFeedSourcesOpts {
   isOffline: boolean;
   /** Live-status alert surface (page-level setLiveAlert). */
@@ -72,6 +85,11 @@ export interface UseFeedSourcesResult {
   setFeedSubmitError: Dispatch<SetStateAction<string | null>>;
   isAddingFeed: boolean;
   pingingSourceId: number | null;
+  /** Open (unresolved) ingestion dead-letter rows, newest first. */
+  ingestionFailures: IngestionFailure[];
+  /** Count of open failures - drives the modal's warning badge. */
+  ingestionFailuresOpen: number;
+  fetchIngestionFailures: () => Promise<void>;
   refreshSources: () => Promise<void>;
   addFeed: (_e: React.FormEvent) => Promise<void>;
   deleteFeed: (_id: number) => Promise<void>;
@@ -108,6 +126,8 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
   const [showFeedsModal, setShowFeedsModal] = useState<boolean>(false);
   const [feedSources, setFeedSources] = useState<FeedSource[]>([]);
   const [feedHealthSummary, setFeedHealthSummary] = useState<FeedHealthSummary | null>(null);
+  const [ingestionFailures, setIngestionFailures] = useState<IngestionFailure[]>([]);
+  const [ingestionFailuresOpen, setIngestionFailuresOpen] = useState<number>(0);
   const [newFeedName, setNewFeedName] = useState<string>("");
   const [newFeedUrl, setNewFeedUrl] = useState<string>("");
 
@@ -130,6 +150,22 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
   // the offline fallback chain (API -> IndexedDB -> localStorage mirror).
   // Self-contained try/catch: a sources failure must not take down the
   // status/pulse loads that previously shared the outer catch.
+  const fetchIngestionFailures = async () => {
+    // v1.0.31 dead-letter telemetry. Advisory by contract: offline or failing
+    // refreshes keep the last known list on screen and must never block the
+    // sources list or the modal (same tolerance as the health summary).
+    try {
+      const res = await fetch(`${API_BASE}/api/ingestion/failures?limit=25`);
+      if (res.ok) {
+        const data = await res.json();
+        setIngestionFailures(Array.isArray(data.failures) ? data.failures : []);
+        setIngestionFailuresOpen(Number(data.total_open) || 0);
+      }
+    } catch {
+      // SAFETY: advisory telemetry only - last known list stays visible.
+    }
+  };
+
   const refreshSources = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/sources`);
@@ -163,6 +199,10 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
         }
       })
       .catch(() => { /* SAFETY: background telemetry refresh failure is tolerable; the outer catch covers source loading */ });
+
+    // Dead-letter panel refresh rides the same load path as the sources list,
+    // so opening the modal or hitting Refresh updates both together.
+    fetchIngestionFailures();
   };
 
   const addFeed = async (e: React.FormEvent) => {
@@ -413,6 +453,9 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
     setFeedSubmitError,
     isAddingFeed,
     pingingSourceId,
+    ingestionFailures,
+    ingestionFailuresOpen,
+    fetchIngestionFailures,
     refreshSources,
     addFeed,
     deleteFeed,

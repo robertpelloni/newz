@@ -88,6 +88,23 @@ class SourceHealthSummaryResponse(BaseModel):
     probed_at: datetime
     sources: List[SourcePingResponse]
 
+class IngestionFailureResponse(BaseModel):
+    """One dead-letter row (v1.0.31). The endpoint returns plain dicts -
+    matching get_sources_health_summary's style - so this model documents
+    the contract without coupling the endpoint to ORM serialization."""
+    id: int
+    source_label: Optional[str] = None
+    source_url: Optional[str] = None
+    error_class: Optional[str] = None
+    http_status: Optional[int] = None
+    message: Optional[str] = None
+    created_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+
+class IngestionFailuresResponse(BaseModel):
+    total_open: int
+    failures: List[IngestionFailureResponse]
+
 class TopicDeepDive(BaseModel):
     topic: TopicResponse
     articles: List[ArticleResponse]

@@ -1,5 +1,20 @@
 # Omnifeed (Newz) Long-Term Architecture & Structural Roadmap
 
+## Competitive Parity Program (directive 2026-12-09, see docs/COMPETITIVE_PARITY.md)
+
+- [ ] P0: `displayMode` foundation - persisted "parity" (default) / "advanced"
+  toggle + feature registry so every beyond-parity capability is hidden by
+  default and revealed by one switch, on every surface incl. whitelabel.
+- [ ] P1: parity shell (sidebar + Today + folder tree w/ unread counts +
+  Read Later) matching Feedly/Inoreader element-for-element.
+- [ ] P1: layout switcher (List/Magazine/Cards + density + 4 themes).
+- [ ] P2: keyboard parity (J/K, F, M, R, Shift+1/2, ? overlay) with our
+  extras (hotkeys, firehose keys) hidden in advanced mode.
+- [ ] P2: variant program harness - same parity element, multiple
+  implementations (three-pane / magazine / focus-list) with task-timing
+  telemetry to converge on the most efficient layout.
+- [ ] P3: mobile wrapper parity pass + whitelabel theme-token pipeline.
+
 ## Milestone 1: Zero-Dependency Core & High-Density UI (Completed - v0.2.0)
 - [x] Dual-mode database layer (automatic SQLite local fallback + PostgreSQL production support).
 - [x] Consolidated ultra-dense single-page dashboard architecture with category filtering and keyword search.

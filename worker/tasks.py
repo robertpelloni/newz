@@ -128,9 +128,71 @@ def _parse_pubdate(raw: str):
         return datetime.datetime.utcnow()
 
 
-def fetch_rss_feed(url: str, limit: int = 15):
-    """Parse RSS feed XML into uniform article dictionaries."""
+def _error_class_for(exc: Exception) -> str:
+    """Map an exception to a coarse dead-letter class so the UI can group
+    failures (timeout vs parse vs transport) without storing stack traces.
+    Ordering matters: ET.ParseError is checked before the generic request
+    exception family since a parse error arrives wrapped in none of them."""
+    import requests as _requests
+    if isinstance(exc, ET.ParseError):
+        return "parse"
+    if isinstance(exc, _requests.exceptions.Timeout):
+        return "timeout"
+    if isinstance(exc, _requests.exceptions.RequestException):
+        return "fetch"
+    return "error"
+
+
+def record_ingestion_failure(source_label, source_url, error_class, http_status, message):
+    """Append one dead-letter row (v1.0.31). Best-effort by design: failure
+    recording must never break or slow ingestion, so every DB touch is
+    swallowed. Opens its own short-lived session because fetchers run on
+    worker threads where the pipeline's serial session is not safe."""
+    try:
+        db = SessionLocal()
+        try:
+            db.add(models.IngestionFailure(
+                source_label=(source_label or "")[:200] or None,
+                source_url=(source_url or "")[:500] or None,
+                error_class=error_class,
+                http_status=http_status,
+                message=(str(message or ""))[:1000] or None,
+                created_at=datetime.datetime.utcnow(),
+            ))
+            db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+
+def resolve_ingestion_failures(source_url):
+    """Mark a source's open dead-letter rows resolved after a successful
+    fetch. Keeps the UI failure list showing CURRENT problems instead of
+    ancient recovered ones, while preserving the history rows."""
+    try:
+        db = SessionLocal()
+        try:
+            db.query(models.IngestionFailure).filter(
+                models.IngestionFailure.source_url == source_url,
+                models.IngestionFailure.resolved_at.is_(None),
+            ).update({models.IngestionFailure.resolved_at: datetime.datetime.utcnow()})
+            db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass
+
+
+def fetch_rss_feed(url: str, limit: int = 15, label: str = ""):
+    """Parse RSS feed XML into uniform article dictionaries.
+
+    v1.0.31: every failure path below now lands in the dead-letter log
+    instead of only print()-ing to a log nobody reads (silent feed rot).
+    `label` is the human source name used for UI grouping; it defaults to
+    the URL when the caller has no friendlier identity."""
     articles = []
+    dead_label = label or url
     try:
         resp = requests.get(url, headers={"User-Agent": "Omnifeed-Engine/0.2.0"}, timeout=10)
         if resp.status_code == 200:
@@ -147,15 +209,24 @@ def fetch_rss_feed(url: str, limit: int = 15):
                     "published_at": _parse_pubdate(pubDate),
                     "author": "News Wire"
                 })
+            # A completed fetch (even an empty feed) means the source is alive:
+            # retire its open dead-letter rows.
+            resolve_ingestion_failures(url)
+        else:
+            record_ingestion_failure(dead_label, url, "http", resp.status_code,
+                                     f"Feed returned HTTP {resp.status_code}")
     except Exception as e:
         print(f"Error fetching RSS feed {url}: {e}")
+        record_ingestion_failure(dead_label, url, _error_class_for(e), None, e)
     return articles
+
 
 def fetch_reddit_posts(subreddit: str = "news", limit: int = 15):
     """Fetch recent submissions from Reddit public JSON."""
     posts = []
+    url = f"https://www.reddit.com/r/{subreddit}/hot.json?limit={limit}"
+    dead_label = f"Reddit r/{subreddit}"
     try:
-        url = f"https://www.reddit.com/r/{subreddit}/hot.json?limit={limit}"
         resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0 (Omnifeed Aggregator)"}, timeout=10)
         if resp.status_code == 200:
             data = resp.json()
@@ -172,8 +243,13 @@ def fetch_reddit_posts(subreddit: str = "news", limit: int = 15):
                     "author": f"u/{author}",
                     "num_comments": pdata.get("num_comments", 0)
                 })
+            resolve_ingestion_failures(url)
+        else:
+            record_ingestion_failure(dead_label, url, "http", resp.status_code,
+                                     f"Reddit returned HTTP {resp.status_code}")
     except Exception as e:
         print(f"Error fetching Reddit {subreddit}: {e}")
+        record_ingestion_failure(dead_label, url, _error_class_for(e), None, e)
     return posts
 
 def categorize_title(title: str) -> str:
@@ -364,9 +440,11 @@ def run_pipeline_standalone():
         # source so late-bound closures can't cross wires between feeds.
         plan = [
             ("Google News", "mainstream",
-             lambda: fetch_rss_feed("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", limit=15)),
+             lambda: fetch_rss_feed("https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en", limit=15,
+                                    label="Google News")),
             ("Yahoo News", "mainstream",
-             lambda: fetch_rss_feed("https://news.yahoo.com/rss", limit=15)),
+             lambda: fetch_rss_feed("https://news.yahoo.com/rss", limit=15,
+                                    label="Yahoo News")),
         ]
         custom_sources = db.query(models.Source).filter(
             models.Source.url.like("http%"),
@@ -378,7 +456,8 @@ def run_pipeline_standalone():
             if "google.com" in src_url or "yahoo.com" in src_url:
                 continue
             plan.append(((src.name or "Untitled Feed"), src.type or "rss",
-                         lambda s=src: fetch_rss_feed(s.url or "", limit=10)))
+                         lambda s=src: fetch_rss_feed(s.url or "", limit=10,
+                                                      label=(s.name or "Untitled Feed"))))
 
         fetched = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(plan), 8)) as pool:
@@ -389,6 +468,10 @@ def run_pipeline_standalone():
                     fetched[label] = (fut.result(), typ)
                 except Exception as e:
                     print(f"Error fetching feed {label}: {e}")
+                    # v1.0.31: thunk-level crashes (e.g. a bad custom URL
+                    # blowing up before the fetcher's own guard) were the
+                    # deepest silent-drop - record them too.
+                    record_ingestion_failure(label, "", _error_class_for(e), None, e)
                     fetched[label] = ([], typ)
 
         # Persist in stable plan order: Jaccard clustering assigns articles to
@@ -404,8 +487,14 @@ def run_pipeline_standalone():
         reddit_news = fetch_reddit_posts(subreddit="news", limit=15)
         total_added += cluster_and_persist(db, reddit_news, "Reddit", "social")
 
-        # Social Firehose
-        total_added += ingest_social_firehose()
+        # Social Firehose (Mastodon): its adapters fetch inside
+        # ingest_social_firehose; a throw here is a whole-subsystem outage,
+        # not one feed, so it is dead-lettered under a single label.
+        try:
+            total_added += ingest_social_firehose()
+        except Exception as e:
+            print(f"Error in social firehose ingestion: {e}")
+            record_ingestion_failure("Social Firehose", "", _error_class_for(e), None, e)
 
     finally:
         db.close()

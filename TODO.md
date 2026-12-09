@@ -192,11 +192,12 @@ covered elsewhere were verified and excluded: API binding defaults to
 127.0.0.1 (v1.0.19), OPML export/import, per-source health badge +
 heartbeat telemetry.
 
-- [ ] **P1: Ingestion dead-letter tracking** - persist per-source
-  fetch/parse failures (URL, status, error class, timestamp) and surface
-  them in the Feeds modal diagnostics instead of dropping them silently.
-  "Silent feed rot" is the top reviewer complaint: users cannot tell why
-  intelligence went stale.
+- [x] **P1: Ingestion dead-letter tracking** (v1.0.31) - shipped:
+  `ingestion_failures` dead-letter table + alembic migration (cycle-tested
+  up/down/up), recorder wired into both fetchers + the pipeline loop +
+  firehose, resolve-on-success, `GET /api/ingestion/failures`, and an
+  "Ingestion Health" panel in the Feeds modal. Also fixed alembic env.py to
+  honor DATABASE_URL (deploy_db.sh exports were silently ignored).
 
 - [ ] **P1: Backup/restore runbook + one-click snapshot** - documented
   and scripted PostgreSQL dump/restore, verified against a fresh install

@@ -2,6 +2,24 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.31] - 2026-12-09
+
+### Added (P1: dead-letter ingestion tracking - top critique item)
+
+- **`ingestion_failures` dead-letter log**: per-source fetch/parse failures are now persisted (source label/URL, error class [http/timeout/parse/fetch], HTTP status, message, timestamp) instead of being print()-swallowed in `worker/tasks.py` - the "silent feed rot" gap. A later successful fetch marks the source's rows resolved, so the UI shows current problems without losing history. Recorded in both fetchers (non-200 + exceptions), the pipeline's future-exception path (thunk crashes), and the social firehose.
+- **`GET /api/ingestion/failures`** endpoint (open rows by default, `include_resolved` history mode, bounded limit).
+- **"Ingestion Health" panel** in the Feeds modal: open-failure count badge, per-row source/error/timestamp with tooltips, explicit green "all feeds clear" state. Verified end-to-end: worker-level e2e (dead URL -> row -> resolve -> cleanup), live endpoint, Playwright smoke, eslint/tsc/build green.
+- **`docs/COMPETITIVE_PARITY.md`**: competitive-parity program kickoff (directive 2026-12-09) - full Feedly/Inoreader/Reeder element inventory with purpose/appearance/function mapping, parity-gap list, display-mode architecture (parity default, advanced behind one switch), and the layout-variant evolution program. ROADMAP.md tracks the milestone.
+
+### Fixed
+
+- **`alembic/env.py` ignored `DATABASE_URL`** in online mode: migrations silently used alembic.ini's placeholder Postgres URL, so `deploy_db.sh`'s export had no effect (found when a scratch-DB migration test hung on that dead endpoint). env.py now honors the env var like `backend/database.py` does. The new migration is cycle-tested (upgrade -> downgrade -> re-upgrade) against a scratch database.
+
+### Documented
+
+- `DEPLOY.md`: frontend serving model - the tray/npm start run `next start` (production server over `frontend/.next/`), so source changes need `npm run build` before restart; never build while serving (stale-chunk 400s). Root cause of the earlier "wedge" incidents.
+- `TODO.md`: P1 dead-letter item completed; parity backlog added.
+
 ## [1.0.30] - 2026-12-09
 
 ### Fixed (found by the dual-agent audit cycle)

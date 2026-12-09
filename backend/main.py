@@ -376,6 +376,42 @@ def ping_all_sources(db: Session = Depends(get_db)):
                 })
     return sorted(results, key=lambda x: x["id"])
 
+@app.get("/api/ingestion/failures", response_model=schemas.IngestionFailuresResponse)
+def get_ingestion_failures(limit: int = 50, include_resolved: bool = False, db: Session = Depends(get_db)):
+    """Dead-letter feed for ingestion (v1.0.31): recent per-source fetch/parse
+    failures with enough detail (class, HTTP status, message, timestamp) to
+    answer "why has this feed gone stale?" without reading server logs.
+
+    Open (unresolved) rows are the default view; a later successful fetch of
+    the same source marks rows resolved so the list shows CURRENT problems.
+    `include_resolved=true` returns the recent history instead, newest first.
+    Dict-shape responses match get_sources_health_summary's style."""
+    total_open = db.query(models.IngestionFailure).filter(
+        models.IngestionFailure.resolved_at.is_(None)
+    ).count()
+    q = db.query(models.IngestionFailure)
+    if not include_resolved:
+        q = q.filter(models.IngestionFailure.resolved_at.is_(None))
+    rows = q.order_by(models.IngestionFailure.created_at.desc()).limit(
+        max(1, min(limit, 200))
+    ).all()
+    return {
+        "total_open": total_open,
+        "failures": [
+            {
+                "id": r.id,
+                "source_label": r.source_label,
+                "source_url": r.source_url,
+                "error_class": r.error_class,
+                "http_status": r.http_status,
+                "message": r.message,
+                "created_at": r.created_at,
+                "resolved_at": r.resolved_at,
+            }
+            for r in rows
+        ],
+    }
+
 @app.get("/api/sources/health-summary", response_model=schemas.SourceHealthSummaryResponse)
 def get_sources_health_summary(db: Session = Depends(get_db)):
     """Aggregate real-time reachability, latency diagnostics, and uptime statistics across all registered feed sources."""

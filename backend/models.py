@@ -95,3 +95,26 @@ class Sentiment(Base):
     breakdown_json: Mapped[Optional[Any]] = mapped_column(JSON)
 
     topic: Mapped[Optional["Topic"]] = relationship("Topic")
+
+class IngestionFailure(Base):
+    """Dead-letter log for ingestion failures (v1.0.31).
+
+    WHY: before this table, fetch/parse failures were print()-swallowed in
+    worker/tasks.py and returned as empty result lists - "silent feed rot":
+    a feed could die (DNS, 404, bad XML, rate-limit) and nothing in the UI
+    showed why intelligence went stale. This is an APPEND-ONLY log; a later
+    successful fetch of the same source marks old rows resolved_at (the
+    resolver is cheap and keeps the UI list current without deleting
+    history). Rows are keyed by source LABEL (not FK): failures often occur
+    before a source row can be read, and default feeds (Google/Yahoo/Reddit)
+    have no sources row at all.
+    """
+    __tablename__ = "ingestion_failures"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    source_label: Mapped[Optional[str]] = mapped_column(String, index=True)
+    source_url: Mapped[Optional[str]] = mapped_column(String)
+    error_class: Mapped[Optional[str]] = mapped_column(String, index=True)  # http, timeout, parse, fetch
+    http_status: Mapped[Optional[int]] = mapped_column(Integer)
+    message: Mapped[Optional[str]] = mapped_column(Text)
+    created_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, index=True)
+    resolved_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, nullable=True)

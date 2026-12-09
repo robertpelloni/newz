@@ -30,7 +30,17 @@ Latest, highly detailed deployment and environment setup instructions.
    npm run dev
    ```
 
-## Offline & PWA Distribution Build
+## Frontend Serving Model (important)
+
+The system tray and `npm start` run **`next start`** - a PRODUCTION server that
+serves the last `next build` output from `frontend/.next/`, NOT live sources.
+After ANY frontend source change: run `npm run build` (throttled below-normal),
+then restart the frontend (`scripts/system_tray.py --start` is idempotent).
+Never run `next build` while `next start` is serving from the same `.next/` -
+the server serves a half-rewritten bundle (stale chunks 400, blank app). The
+Tauri bundle build is exempt: `build:tauri-web` writes to `.next-tauri/`.
+
+Offline & PWA Distribution Build
 
 Omnifeed features a zero-dependency local SQLite fallback and client-side offline execution capabilities:
 
