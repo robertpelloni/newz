@@ -35,6 +35,11 @@ export interface ParitySidebarProps {
   /** Global per-folder totals from the /api/topics facet. Preferred over the
    *  page-derived fallback: competitors show folder TOTALS, not page counts. */
   globalCategoryCounts?: Record<string, number>;
+  /** Per-feed filter (v1.0.34): id of the source whose topics the grid shows.
+   *  Feed rows and folder rows are ALTERNATIVE navigation axes (Feedly/Inoreader
+   *  semantics): selecting one clears the other. */
+  activeSourceId?: number | null;
+  setActiveSourceId: (_id: number | null) => void;
   bookmarkedCount: number;
   sources: SidebarSourceLike[];
   activeCategory: string;
@@ -49,6 +54,8 @@ const STORAGE_KEY = "omnifeed_parity_sidebar_collapsed";
 export function ParitySidebar({
   topics,
   globalCategoryCounts,
+  activeSourceId,
+  setActiveSourceId,
   bookmarkedCount,
   sources,
   activeCategory,
@@ -131,6 +138,7 @@ export function ParitySidebar({
           onClick={() => {
             setActiveCategory("All");
             setShowOnlyBookmarks(false);
+            setActiveSourceId(null);
           }}
           title="Front-page view: all clustered topics, newest first"
           aria-current={!showOnlyBookmarks && activeCategory === "All"}
@@ -179,7 +187,11 @@ export function ParitySidebar({
           </div>
           <div className="space-y-0.5">
             <button
-              onClick={() => setActiveCategory("All")}
+              onClick={() => {
+                setActiveCategory("All");
+                setShowOnlyBookmarks(false);
+                setActiveSourceId(null);
+              }}
               title="Show topics from every folder"
               className={`${rowBase} ${
                 activeCategory === "All" && !showOnlyBookmarks
@@ -196,6 +208,7 @@ export function ParitySidebar({
                 onClick={() => {
                   setActiveCategory(category);
                   setShowOnlyBookmarks(false);
+                  setActiveSourceId(null);
                 }}
                 title={`Filter the topic grid to the ${category} folder`}
                 className={`${rowBase} ${
@@ -231,17 +244,29 @@ export function ParitySidebar({
         <div className="space-y-0.5">
           {!collapsed &&
             sources.slice(0, 12).map((s) => (
-              <div
+              <button
                 key={s.id}
-                title={`${s.name} - ${s.article_count ?? 0} article(s) ingested. Per-feed article filtering arrives with the folder-tree follow-up.`}
-                className={`${rowBase} text-slate-500 cursor-default`}
+                onClick={() => {
+                  // Feed rows are a navigation axis of their own: selecting a
+                  // feed shows its topics; clicking it again returns to All.
+                  setActiveSourceId(activeSourceId === s.id ? null : s.id);
+                  setActiveCategory("All");
+                  setShowOnlyBookmarks(false);
+                }}
+                aria-current={activeSourceId === s.id}
+                title={`${s.name} - ${s.article_count ?? 0} article(s) ingested. Click to show only topics carrying this feed's articles; click again to clear.`}
+                className={`${rowBase} ${
+                  activeSourceId === s.id
+                    ? "bg-slate-800 text-cyan-300 font-semibold"
+                    : "text-slate-500 hover:bg-slate-900 hover:text-slate-200"
+                }`}
               >
                 <span className="flex items-center gap-2 truncate">
                   <span>📡</span>
                   <span className="truncate">{s.name}</span>
                 </span>
                 <span className="text-[10px] font-mono">{s.article_count ?? 0}</span>
-              </div>
+              </button>
             ))}
           {!collapsed && sources.length > 12 && (
             <button

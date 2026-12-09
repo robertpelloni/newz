@@ -705,6 +705,7 @@ def get_topics(
     page: int = Query(1, ge=1),
     page_size: int = Query(12, ge=1, le=100),
     category: Optional[str] = None,
+    source_id: Optional[int] = Query(None, ge=1),
     q: Optional[str] = None,
     sort_by: str = Query("latest", pattern="^(latest|articles|controversy|sentiment)$"),
     db: Session = Depends(get_db)
@@ -713,6 +714,14 @@ def get_topics(
     query = db.query(models.Topic)
     if category and category.lower() != "all":
         query = query.filter(models.Topic.category.ilike(f"%{category}%"))
+    if source_id is not None:
+        # v1.0.34: per-feed filter (parity sidebar). Keep topics that have at
+        # least one article from this source - a semi-join on the topic id so
+        # the row grain stays one-per-topic (no DISTINCT needed, counts exact).
+        topic_ids = db.query(models.ArticleTopic.topic_id).join(
+            models.Article, models.Article.id == models.ArticleTopic.article_id
+        ).filter(models.Article.source_id == source_id)
+        query = query.filter(models.Topic.id.in_(topic_ids))
     if q:
         search_term = f"%{q.strip()}%"
         # Join correlated articles to enable deep textual search across full source reports

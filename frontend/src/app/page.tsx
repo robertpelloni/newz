@@ -92,6 +92,9 @@ export default function Dashboard() {
   // Global per-folder facet totals from /api/topics (v1.0.33) - feeds the
   // parity sidebar's folder rail with competitor-true totals.
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
+  // Per-feed filter (v1.0.34): when set, the grid shows only topics with at
+  // least one article from this source (parity rail's feed rows).
+  const [activeSourceId, setActiveSourceId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
   const [wsConnected, setWsConnected] = useState(false);
@@ -605,7 +608,7 @@ export default function Dashboard() {
   useEffect(() => {
     fetchTopics();
     fetchSystemData(activeCategory);
-  }, [activeCategory, searchQuery, sortBy, page, pageSize]);
+  }, [activeCategory, searchQuery, sortBy, page, pageSize, activeSourceId]);
 
   const fetchSystemData = async (cat?: string) => {
     try {
@@ -641,6 +644,7 @@ export default function Dashboard() {
       url.searchParams.append("page_size", pageSize.toString());
       url.searchParams.append("sort_by", sortBy);
       if (activeCategory !== "All") url.searchParams.append("category", activeCategory);
+      if (activeSourceId != null) url.searchParams.append("source_id", String(activeSourceId));
       if (searchQuery.trim()) url.searchParams.append("q", searchQuery.trim());
 
       const res = await fetch(url.toString());
@@ -1127,6 +1131,8 @@ export default function Dashboard() {
         <ParitySidebar
           topics={topics}
           globalCategoryCounts={categoryCounts}
+          activeSourceId={activeSourceId}
+          setActiveSourceId={setActiveSourceId}
           bookmarkedCount={bookmarkedIds.length}
           sources={feedSources}
           activeCategory={activeCategory}
