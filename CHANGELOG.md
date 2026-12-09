@@ -2,6 +2,21 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.36] - 2026-12-09
+
+### Added (Parity Program P2: layout & theme switcher)
+
+- **`LayoutSwitcher`** (`frontend/src/components/LayoutSwitcher.tsx`) + **`lib/layoutMode.ts`**: the view-mode + theme control Feedly/Inoreader/Reeder all surface - **List** (compact rows), **Magazine** (default cards), **Cards** (large tiles), plus **Midnight / Daylight / Sepia / High-contrast** themes. Segmented controls with tooltips + `aria-pressed`; selection persists (`omnifeed.layout`/`omnifeed.theme`) and fails closed to defaults on corrupt values. Registry entry `layout-switcher` (parity tier).
+- Themes remap Tailwind v4 `--color-*` palette variables per `[data-theme]` scope (`globals.css`) - the whole app recolors (header, rail, cards, modals) with zero class churn. Layout variants drive the grid container + card density in `page.tsx`.
+
+### Fixed (P0 discovered during QA: foreign service hijacked the API port)
+
+- **Dashboard crash + data poisoning via `localhost` port hijack**: a non-Omnifeed Go service (`supertorrent.exe`, `bobcoin/go-supertorrent`) binds `0.0.0.0:8000`/`[::]:8000` and answers every `localhost:8000` fetch with its own JSON; its response poisoned `omnifeed_sources_cache` and the unguarded `setFeedSources(raw)` crashed `sources.slice()` - the whole dashboard died to the error boundary. Hardened on three axes:
+  1. **Trust boundary** (`useFeedSources.refreshSources`): only JSON ARRAYS enter state and mirrors (live path, IndexedDB fallback, cache parse all guarded) - a poisoned entry now degrades to empty, verified by regression test.
+  2. **`API_BASE` pinned to `127.0.0.1:8000`** (`utils/apiBase.ts`): our uvicorn binds 127.0.0.1 explicitly; on Windows `localhost` resolves to ::1 first so any `0.0.0.0` squatter wins - the literal pins the client to our exact interface. `NEXT_PUBLIC_API_URL` still overrides for real deployments.
+  3. **Drift consolidation**: four hooks had re-grown private `const API_BASE` copies beside `utils/apiBase.ts`; all now import the single source.
+- Verified: poisoned cache survives (no crash), real data restored (All topics 219, feed rows), layout switching, theme switching, persistence across reload - zero console errors. eslint/tsc/build green.
+
 ## [1.0.35] - 2026-12-09
 
 ### Fixed (operations: the tray no longer lies about readiness)

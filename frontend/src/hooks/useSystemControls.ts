@@ -14,6 +14,7 @@
 // with useOfflineVault and useExportMenu.
 
 import { Dispatch, SetStateAction, useState } from "react";
+import { API_BASE } from "../utils/apiBase";
 import { saveSyncQueueToIndexedDB } from "../utils/offlineStore";
 
 export interface UseSystemControlsOpts {
@@ -35,7 +36,7 @@ export interface UseSystemControlsResult {
   shutdown: () => Promise<void>;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 
 export function useSystemControls(opts: UseSystemControlsOpts): UseSystemControlsResult {
   const { isOffline, onAlert, setPendingSyncCount, refreshSystemData, refreshTopics } = opts;

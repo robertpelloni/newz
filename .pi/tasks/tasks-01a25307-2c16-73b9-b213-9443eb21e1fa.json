@@ -1,5 +1,5 @@
 {
-  "nextId": 16,
+  "nextId": 17,
   "tasks": [
     {
       "id": "1",
@@ -180,6 +180,18 @@
       "blockedBy": [],
       "createdAt": 1796849624978,
       "updatedAt": 1796851125023
+    },
+    {
+      "id": "16",
+      "subject": "v1.0.36: layout/theme switcher + API-hijack hardening",
+      "description": "Layout switcher (List/Magazine/Cards) + 4 themes + P0 hardening (foreign-service API hijack: cache poisoning crash fix, API_BASE pinned to 127.0.0.1, 4-hook API_BASE consolidation). QA all green. Remaining: CHANGELOG + version bumps + commit/push + report.",
+      "status": "pending",
+      "activeForm": "Releasing v1.0.36",
+      "metadata": {},
+      "blocks": [],
+      "blockedBy": [],
+      "createdAt": 1796858008328,
+      "updatedAt": 1796858008328
     }
   ]
 }

@@ -17,6 +17,7 @@
 // state) passed in by the component.
 
 import { Dispatch, SetStateAction, useState } from "react";
+import { API_BASE } from "../utils/apiBase";
 import type { Topic } from "../app/page";
 import type { BookmarkAnnotation } from "../utils/offlineStore";
 
@@ -37,7 +38,7 @@ export interface UseExportMenuResult {
   exportBookmarks: (_format: "markdown" | "json") => void;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 
 export function useExportMenu(opts: UseExportMenuOpts): UseExportMenuResult {
   const { sortBy, activeCategory, searchQuery, topics, bookmarkedIds, bookmarkAnnotations } = opts;

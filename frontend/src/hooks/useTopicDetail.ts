@@ -14,6 +14,7 @@
 // keeps the generated briefing.
 
 import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicDetailToIndexedDB,
   getTopicDetailFromIndexedDB,
@@ -67,7 +68,7 @@ export interface UseTopicDetailResult {
   summarize: () => Promise<void>;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 
 export function useTopicDetail(): UseTopicDetailResult {
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);

@@ -19,6 +19,7 @@
 // so the mutation replays once connectivity returns.
 
 import { Dispatch, SetStateAction, useState } from "react";
+import { API_BASE } from "../utils/apiBase";
 import {
   reconcileSyncQueue,
   saveSourcesToIndexedDB,
@@ -100,7 +101,7 @@ export interface UseFeedSourcesResult {
   importOpml: (_file: File) => Promise<void>;
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 
 // The health-summary payload from /api/sources/health-summary and
 // /api/sources/heartbeat maps onto the badge shape (long field names -> short).
@@ -170,18 +171,32 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
     try {
       const res = await fetch(`${API_BASE}/api/sources`);
       if (res.ok) {
+        // Trust boundary (v1.0.36 hardening): /api/sources MUST return a JSON
+        // array. A foreign listener on the API port (observed 2026-12-09: a
+        // non-Omnifeed Go service answered localhost:8000 with its own JSON
+        // OBJECT) used to flow unguarded into state and crash the sidebar's
+        // sources.slice() - blanking the whole dashboard to the error
+        // boundary. Only arrays enter state and the mirrors.
         const sourcesData = await res.json();
-        setFeedSources(sourcesData);
-        await mirrorSources(sourcesData);
+        if (Array.isArray(sourcesData)) {
+          setFeedSources(sourcesData);
+          await mirrorSources(sourcesData);
+        }
       }
     } catch {
       const idbSources = await getSourcesFromIndexedDB();
-      if (idbSources && idbSources.length > 0) {
+      if (Array.isArray(idbSources) && idbSources.length > 0) {
         setFeedSources(idbSources);
       } else {
         const cached = localStorage.getItem("omnifeed_sources_cache");
         if (cached) {
-          try { setFeedSources(JSON.parse(cached)); } catch { /* stale/corrupt cache entry is discarded and refetched live */ }
+          // Same trust-boundary rule as the live path: cached bytes are only
+          // trusted if they parse to an array (a poisoned entry degrades to
+          // empty, not to a dashboard-killing crash).
+          try {
+            const parsed = JSON.parse(cached);
+            if (Array.isArray(parsed)) setFeedSources(parsed);
+          } catch { /* stale/corrupt cache entry is discarded and refetched live */ }
         }
       }
     }
