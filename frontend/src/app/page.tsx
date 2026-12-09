@@ -6,12 +6,11 @@ import { useBookmarks } from "../hooks/useBookmarks";
 import { useSyncEngine } from "../hooks/useSyncEngine";
 import { useOfflineVault } from "../hooks/useOfflineVault";
 import { useFeedSources } from "../hooks/useFeedSources";
+import { useTopicDetail } from "../hooks/useTopicDetail";
 import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
   getTopicsFromIndexedDB,
-  saveTopicDetailToIndexedDB,
-  getTopicDetailFromIndexedDB,
   saveSyncQueueToIndexedDB,
   recordSyncAuditEntry,
   getSyncAuditHistory,
@@ -54,39 +53,8 @@ interface SentimentPulse {
   sample_size: number;
 }
 
-interface TopicDetail {
-  topic: Topic & {
-    entities?: string[];
-    timeline?: Array<{
-      timestamp: string;
-      headline: string;
-      source: string;
-      source_type?: string;
-      polarity?: number;
-      url: string;
-    }>;
-  };
-  articles: Array<{
-    id: number;
-    title: string;
-    url: string;
-    author: string;
-    published_at: string | null;
-    source_name: string;
-  }>;
-  discussions: Array<{
-    id: number;
-    platform: string;
-    raw_comments_text: string;
-    sentiment_score: number;
-    comment_topics: string[];
-  }>;
-  sentiments: Array<{
-    id: number;
-    overall_score: number;
-    breakdown_json: any;
-  }>;
-}
+// TopicDetail moved into useTopicDetail (v1.0.23) alongside the deep-dive
+// state it types; the hook is the single owner of the shape.
 
 // FeedSource moved into useFeedSources (v1.0.22) alongside the feed state it
 // types; re-exported here to keep this module's public contract stable for any
@@ -116,10 +84,7 @@ export default function Dashboard() {
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
-  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
-  const [topicDetail, setTopicDetail] = useState<TopicDetail | null>(null);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [isSummarizing, setIsSummarizing] = useState<boolean>(false);
   const [isFirehosing, setIsFirehosing] = useState<boolean>(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsReconnectAttempts, setWsReconnectAttempts] = useState<number>(0);
@@ -217,6 +182,17 @@ export default function Dashboard() {
     onAlert: setLiveAlert,
     setPendingSyncCount: () => setPendingSyncCount,
   });
+
+  // Topic deep-dive state + load/summarize actions now live in useTopicDetail
+  // (v1.0.23); summarize keeps its historical handleSummarize name via alias
+  // so the modal JSX is untouched.
+  const {
+    selectedTopicId,
+    setSelectedTopicId,
+    topicDetail,
+    isSummarizing,
+    summarize: handleSummarize,
+  } = useTopicDetail();
 
   // Offline cache modal + metrics now live in useOfflineVault (v1.0.21).
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
@@ -586,15 +562,6 @@ export default function Dashboard() {
     fetchSystemData(activeCategory);
   }, [activeCategory, searchQuery, sortBy, page, pageSize]);
 
-  // Fetch deep-dive modal
-  useEffect(() => {
-    if (selectedTopicId) {
-      fetchTopicDetail(selectedTopicId);
-    } else {
-      setTopicDetail(null);
-    }
-  }, [selectedTopicId]);
-
   const fetchSystemData = async (cat?: string) => {
     try {
       const activeCat = cat || activeCategory;
@@ -720,41 +687,6 @@ export default function Dashboard() {
     }
   };
 
-  const fetchTopicDetail = async (id: number) => {
-    try {
-      const res = await fetch(`${API_BASE}/api/topics/${id}`);
-      if (res.ok) {
-        const detailData = await res.json();
-        setTopicDetail(detailData);
-        try {
-          localStorage.setItem(`omnifeed_topic_detail_${id}`, JSON.stringify(detailData));
-          await saveTopicDetailToIndexedDB(id, detailData);
-        } catch (_) { /* topic detail cache mirror for offline deep-dives; IndexedDB save below is the durable copy */ }
-      } else {
-        // Fall back to localStorage or IndexedDB cache if network request fails
-        const cachedDetail = localStorage.getItem(`omnifeed_topic_detail_${id}`);
-        if (cachedDetail) {
-          setTopicDetail(JSON.parse(cachedDetail));
-        } else {
-          const idbDetail = await getTopicDetailFromIndexedDB(id);
-          if (idbDetail) setTopicDetail(idbDetail);
-        }
-      }
-    } catch (e) {
-      console.error("Error fetching topic detail:", e);
-      // Offline fallback: load cached topic detail from localStorage, then IndexedDB
-      try {
-        const cachedDetail = localStorage.getItem(`omnifeed_topic_detail_${id}`);
-        if (cachedDetail) {
-          setTopicDetail(JSON.parse(cachedDetail));
-        } else {
-          const idbDetail = await getTopicDetailFromIndexedDB(id);
-          if (idbDetail) setTopicDetail(idbDetail);
-        }
-      } catch (_) { /* offline restore fallback: if no cache layer answers, the empty detail state is acceptable */ }
-    }
-  };
-
   const handleSync = async () => {
     setIsSyncing(true);
     try {
@@ -818,61 +750,6 @@ export default function Dashboard() {
       } catch (e) {
         console.error("Shutdown error:", e);
       }
-    }
-  };
-
-  const handleSummarize = async () => {
-    if (!selectedTopicId) return;
-    setIsSummarizing(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/topics/${selectedTopicId}/summarize`, { method: "POST" });
-      if (res.ok) {
-        const data = await res.json();
-        if (topicDetail) {
-          const updated = {
-            ...topicDetail,
-            topic: {
-              ...topicDetail.topic,
-              summary: data.summary,
-            },
-          };
-          setTopicDetail(updated);
-          await saveTopicDetailToIndexedDB(selectedTopicId, updated).catch(() => { /* SAFETY: best-effort deep-dive cache write; the detail view already rendered from state */ });
-        }
-      } else {
-        throw new Error("Backend summarization unavailable");
-      }
-    } catch (e) {
-      console.warn("Summarization offline fallback triggered:", e);
-      // Offline fallback: synthesize bullet briefing directly from cached topic and articles
-      if (topicDetail) {
-        const t = topicDetail.topic;
-        const arts = topicDetail.articles || [];
-        const bullets: string[] = [];
-        if (t.title) bullets.push(`- Key event: ${t.title}`);
-        if (t.summary && t.summary !== t.title) bullets.push(`- Overview: ${t.summary}`);
-        if (arts.length > 0) {
-          const sources = Array.from(new Set(arts.map((a) => a.source_name || "Feed source"))).slice(0, 3);
-          bullets.push(`- Corroborated across ${arts.length} publications including ${sources.join(", ")}`);
-        }
-        if (t.entities && t.entities.length > 0) {
-          bullets.push(`- Associated entities: ${t.entities.slice(0, 5).join(", ")}`);
-        }
-        bullets.push(`- [Offline Intelligence Synthesis @ ${new Date().toLocaleTimeString()}]`);
-
-        const offlineSummary = bullets.join("\n");
-        const updated = {
-          ...topicDetail,
-          topic: {
-            ...topicDetail.topic,
-            summary: offlineSummary,
-          },
-        };
-        setTopicDetail(updated);
-        await saveTopicDetailToIndexedDB(selectedTopicId, updated).catch(() => { /* SAFETY: best-effort deep-dive cache write; the detail view already rendered from state */ });
-      }
-    } finally {
-      setIsSummarizing(false);
     }
   };
 

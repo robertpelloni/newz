@@ -2,6 +2,13 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.23] - 2026-12-08
+
+### Changed
+
+- **`useTopicDetail` extraction** (Dashboard decomposition milestone): the deep-dive modal's state (selection, detail payload, summarizing flag), its auto-load effect, the dual-cache detail fetch (localStorage mirror + IndexedDB durable copy), and the summarize action with its offline bullet-briefing fallback moved from `page.tsx` into `frontend/src/hooks/useTopicDetail.ts` — ~180 lines out of the component. Self-contained hook: no cross-hook dependencies. `TopicDetail` type ownership moved with it.
+- Verified: eslint + production build clean; deep-dive modal smoke opens from a topic card, renders entities/sentiment, and the "Refresh AI Summary" action completes end-to-end (API 200, state machine transitions, deterministic backend summary confirmed identical to the rendered one).
+
 ## [1.0.22] - 2026-12-08
 
 ### Changed

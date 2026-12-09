@@ -80,7 +80,7 @@
   (coalesce onto in-flight job) (v1.0.7).
 - [ ] Dashboard decomposition: extract `Dashboard` (complexity 531) into feature hooks/modules before adding new UI surface.
   - Progress: `useAudioAlerts`, `useBookmarks`, `useSyncEngine`, `useOfflineVault`,
-    `useFeedSources` extracted (v1.0.9-v1.0.22). Remaining candidates:
-    topic detail modal, export menu, firehose controls.
+    `useFeedSources`, `useTopicDetail` extracted (v1.0.9-v1.0.23). Remaining
+    candidates: export menu, firehose controls.
 - [x] Data flow architecture specification and multi-source pipeline design.
 - [x] Deep architectural component specifications (Ingestion, Enrichment Pipeline, Consolidated Presentation Layer).
