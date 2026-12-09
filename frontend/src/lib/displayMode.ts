@@ -47,6 +47,8 @@ export const FEATURES: FeatureDef[] = [
     why: "OPML import/export is table stakes for feed readers." },
   { id: "keyboard-shortcuts", label: "Keyboard shortcuts", tier: "parity",
     why: "Feedly '?' overlay and Inoreader 'H' overlay set the expectation." },
+  { id: "parity-sidebar", label: "Library sidebar (Today / Read Later / Folders / Feeds)", tier: "parity",
+    why: "Feedly and Inoreader anchor their entire UI on exactly this left rail - core navigation in both display modes." },
   { id: "delta-sync", label: "Delta Sync", tier: "advanced",
     why: "No competitor exposes a bandwidth-tiered incremental sync control." },
   { id: "autopilot", label: "Autopilot ingestion pipeline", tier: "advanced",

@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, Request
 from fastapi.responses import Response, JSONResponse
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 from typing import Optional, Set, Dict, Any
 from datetime import datetime, timezone
 import asyncio
@@ -765,13 +766,27 @@ def get_topics(
     paginated_items = items[skip:skip + page_size]
     total_pages = max(1, (total + page_size - 1) // page_size)
 
+    # v1.0.33: global per-category facet counts for the parity sidebar's
+    # folder rail. Computed over the UNFILTERED table (and deliberately not
+    # derived from `items`) so the rail always shows true totals - Feedly and
+    # Inoreader show folder TOTALS even while a filter or pagination is
+    # active. One cheap GROUP BY; the sidebar prefers this over page-derived
+    # counts and falls back to them offline.
+    facet_rows = (
+        db.query(models.Topic.category, func.count(models.Topic.id))
+        .group_by(models.Topic.category)
+        .all()
+    )
+    category_counts = {(c or "General").strip() or "General": n for c, n in facet_rows}
+
     return {
         "items": paginated_items,
         "total": total,
         "page": page,
         "page_size": page_size,
         "total_pages": total_pages,
-        "sort_by": sort_by
+        "sort_by": sort_by,
+        "category_counts": category_counts
     }
 
 @app.get("/api/topics/export")

@@ -2,6 +2,14 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.33] - 2026-12-09
+
+### Added (Parity Program P1: the competitor-familiar library rail)
+
+- **`ParitySidebar`** (`frontend/src/components/ParitySidebar.tsx`): the Feedly/Inoreader-style left navigation rail - Today, Read Later (with saved count), Folders (category domains, click-to-filter), and Feeds (per-source article counts + Manage), with competitor naming, tooltips, aria labels, a remembered collapse toggle (`«`/`»`), and a responsive `hidden lg:flex` posture (the mobile pass owns narrow layouts). Filters drive the SAME state as the toolbar chips (`activeCategory` / `showOnlyBookmarks`), so the two surfaces cannot disagree.
+- **Global folder facet counts**: `GET /api/topics` now returns `category_counts` (unfiltered GROUP BY), and the rail prefers these true totals over page-derived ones - matching Feedly/Inoreader semantics where folders show TOTALS regardless of filter/pagination (verified live: All 219, General 115, Politics 47, Technology 45). The page-derived fallback keeps the rail honest offline. Registry entry `parity-sidebar` added to `displayMode.ts`.
+- Verified: sections render, global counts exact, folder click drives `category=...` API filtering correctly, Read Later toggle works, collapse = 48px rail, zero console errors. eslint/tsc/py_compile/build all green.
+
 ## [1.0.32] - 2026-12-09
 
 ### Added (Parity Program P0: display-mode foundation)

@@ -9,6 +9,7 @@ import { useFeedSources } from "../hooks/useFeedSources";
 import { useTopicDetail } from "../hooks/useTopicDetail";
 import { useExportMenu } from "../hooks/useExportMenu";
 import { useDisplayMode } from "../lib/displayMode";
+import { ParitySidebar } from "../components/ParitySidebar";
 import { useSystemControls } from "../hooks/useSystemControls";
 import { API_BASE } from "../utils/apiBase";
 import {
@@ -88,6 +89,9 @@ export default function Dashboard() {
   // matches competing feed readers element-for-element.
   const { mode: displayMode, setMode: setDisplayMode, showFeature } = useDisplayMode();
   const [activeCategory, setActiveCategory] = useState<string>("All");
+  // Global per-folder facet totals from /api/topics (v1.0.33) - feeds the
+  // parity sidebar's folder rail with competitor-true totals.
+  const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
   const [wsConnected, setWsConnected] = useState(false);
@@ -651,6 +655,7 @@ export default function Dashboard() {
           setTopics(data.items);
           setTotalTopics(data.total);
           setTotalPages(data.total_pages);
+          if (data.category_counts) setCategoryCounts(data.category_counts);
           try {
             localStorage.setItem("omnifeed_cached_topics", JSON.stringify(data));
             await saveTopicsToIndexedDB(data.items);
@@ -1113,6 +1118,24 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      {/* Parity shell (v1.0.33): competitor-familiar library rail beside the
+          content. Filters drive the SAME state as the toolbar chips
+          (activeCategory / showOnlyBookmarks), so the two surfaces can never
+          disagree. Hidden on narrow screens (mobile pass owns that layout). */}
+      <div className="flex items-start w-full">
+        <ParitySidebar
+          topics={topics}
+          globalCategoryCounts={categoryCounts}
+          bookmarkedCount={bookmarkedIds.length}
+          sources={feedSources}
+          activeCategory={activeCategory}
+          setActiveCategory={setActiveCategory}
+          showOnlyBookmarks={showOnlyBookmarks}
+          setShowOnlyBookmarks={setShowOnlyBookmarks}
+          onManageFeeds={() => setShowFeedsModal(true)}
+        />
+        <div className="flex-1 min-w-0">
 
       {/* Offline Status Banner */}
       {isOffline && (
@@ -2359,6 +2382,8 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
