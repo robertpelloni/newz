@@ -10,6 +10,7 @@ import { useTopicDetail } from "../hooks/useTopicDetail";
 import { useExportMenu } from "../hooks/useExportMenu";
 import { useDisplayMode } from "../lib/displayMode";
 import { useLayoutMode } from "../lib/layoutMode";
+import { useReadState } from "../hooks/useReadState";
 import { LayoutSwitcher } from "../components/LayoutSwitcher";
 import { ParitySidebar } from "../components/ParitySidebar";
 import { useSystemControls } from "../hooks/useSystemControls";
@@ -93,6 +94,9 @@ export default function Dashboard() {
   // Layout/theme pair (v1.0.36): the hook owns persistence and paints
   // <html data-theme>; the switcher below only dispatches ids.
   const { layout, theme, setLayout, setTheme } = useLayoutMode();
+  // Read-state tracking (v1.0.37): competitor-grade "mark read" triage -
+  // persisted set, dimmed read cards, driven by the m key and card UI.
+  const { readIds, markRead } = useReadState();
   const [activeCategory, setActiveCategory] = useState<string>("All");
   // Global per-folder facet totals from /api/topics (v1.0.33) - feeds the
   // parity sidebar's folder rail with competitor-true totals.
@@ -441,6 +445,41 @@ export default function Dashboard() {
           e.preventDefault();
           toggleBookmark(topics[focusedTopicIndex].id);
         }
+      } else if (e.key === "f" || e.key === "F") {
+        // Competitor star alias: Feedly/Inoreader users muscle-memory f for
+        // favorite - it must land here, not bounce.
+        if (selectedTopicId) {
+          e.preventDefault();
+          toggleBookmark(selectedTopicId);
+        } else if (focusedTopicIndex >= 0 && focusedTopicIndex < topics.length) {
+          e.preventDefault();
+          toggleBookmark(topics[focusedTopicIndex].id);
+        }
+      } else if (e.key === "m" || e.key === "M") {
+        // Mark read (competitor triage verb). Applies to the open deep-dive
+        // when one exists, else the focused card; no auto-advance so the m-j
+        // rhythm stays under the user's control.
+        const readTarget = selectedTopicId ?? (focusedTopicIndex >= 0 && focusedTopicIndex < topics.length ? topics[focusedTopicIndex].id : null);
+        if (readTarget !== null) {
+          e.preventDefault();
+          markRead(readTarget);
+          setLiveAlert("Marked as read");
+          setTimeout(() => setLiveAlert(null), 1500);
+        }
+      } else if (e.key === "r" || e.key === "R") {
+        // Manual sync - the same action as the Sync Ingestion button.
+        e.preventDefault();
+        fetchTopics();
+        fetchSystemData();
+        setLiveAlert("Syncing feeds...");
+        setTimeout(() => setLiveAlert(null), 2000);
+      } else if (e.key === "!" || e.key === "@") {
+        // Shift+1 / Shift+2: view-mode switch (Feedly's ⇧1/⇧2 expectation)
+        // mapped onto our List / Magazine layouts.
+        e.preventDefault();
+        setLayout(e.key === "!" ? "list" : "magazine");
+        setLiveAlert(`Layout: ${e.key === "!" ? "List" : "Magazine"}`);
+        setTimeout(() => setLiveAlert(null), 1500);
       } else if (["1", "2", "3", "4", "5", "6", "7"].includes(e.key)) {
         e.preventDefault();
         const catIndex = parseInt(e.key, 10) - 1;
@@ -1428,6 +1467,7 @@ export default function Dashboard() {
               ).map((t, idx) => {
                 const isBookmarked = bookmarkedIds.includes(t.id);
                 const isFocused = idx === focusedTopicIndex;
+                const isRead = readIds.includes(t.id);
                 return (
                   <div
                     key={t.id}
@@ -1435,7 +1475,7 @@ export default function Dashboard() {
                       setFocusedTopicIndex(idx);
                       setSelectedTopicId(t.id);
                     }}
-                    className={`bg-slate-900 border transition cursor-pointer group shadow-sm relative ${
+                    className={`${isRead ? "opacity-60 saturate-50 " : ""}bg-slate-900 border transition cursor-pointer group shadow-sm relative ${
                       layout === "list"
                         ? "rounded-lg px-3 py-2 flex items-center gap-4"
                         : layout === "cards"
@@ -1453,6 +1493,14 @@ export default function Dashboard() {
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-cyan-400">
                             {t.category || "General"}
                           </span>
+                          {isRead && (
+                            <span
+                              title="Marked as read (press m to mark the focused topic read)"
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800/70 text-slate-400 border border-slate-700/60"
+                            >
+                              ✓ Read
+                            </span>
+                          )}
                           {t.is_breaking && (
                             <span
                               title={`High controversy / high-velocity topic (controversy: ${t.controversy_score})`}
@@ -2402,6 +2450,22 @@ export default function Dashboard() {
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-slate-300">Switch category domain (All → Entertainment)</span>
                 <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">1 – 7</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Star / bookmark (alias of b)</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-amber-400 font-mono">f</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Mark focused / open topic as read</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">m</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Sync feeds &amp; refresh the grid</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">r</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Switch view: List / Magazine</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">⇧1 / ⇧2</kbd>
               </div>
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-slate-300">Toggle this help dialog</span>
