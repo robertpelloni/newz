@@ -2,6 +2,17 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.27] - 2026-12-08
+
+### Fixed
+
+- **System tray `--start` backend failure** (found by the Section 2 verification run): the respawn raced the old backend's graceful teardown — uvicorn died on `bind` against a still-held port, and *silently*, because spawn output went to `DEVNULL` while the failure message pointed at log files that were never written. Fixed three ways: an already-serving guard (idempotent start, no respawn over healthy services), a stale-listener sweep before spawn (`_kill_port`), and real log capture — backend now appends to `logs/backend.log`, frontend to `logs/next.log`, matching the failure message's advice.
+- Spawn logging is crash-proof: a shared `_open_log` helper creates `logs/` as needed and falls back to `os.devnull`, so a missing directory can never block service startup (uniform `TextIO` handle, clean `close`).
+
+### Verified (Section 2 pass)
+
+- Full tray lifecycle exercised on Windows: `--status` (healthy, version reported), `--sync` (real ingestion: 7 articles synced), `--stop` (graceful backend shutdown + frontend sweep, both ports confirmed down), `--start` (both services back and serving). The console-menu and pystray-fallback paths are unchanged and compile clean.
+
 ## [1.0.26] - 2026-12-08
 
 ### Changed

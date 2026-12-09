@@ -13,6 +13,7 @@ import webbrowser
 import requests
 import subprocess
 import time
+from typing import TextIO
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8000")
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
@@ -118,6 +119,21 @@ def _spawn_low_priority(cmd, **kwargs):
     return subprocess.Popen(cmd, **kwargs)
 
 
+def _open_log(name: str) -> TextIO:
+    """Append-handle for spawn output; falls back to os.devnull so a missing
+    logs/ dir or unwritable path can never block service startup (observability
+    must not be load-bearing). Merges the two spawn paths' logging (v1.0.27).
+    Returns a uniform text handle so callers can use `with`/close safely."""
+    try:
+        os.makedirs("logs", exist_ok=True)
+        return open(os.path.join("logs", name), "a", encoding="utf-8")
+    except OSError:
+        try:
+            return open(os.devnull, "w")
+        except OSError:  # pragma: no cover - devnull is always available
+            raise RuntimeError("no usable log target for service spawn output")
+
+
 def start_services():
     """Start backend and frontend services in the background."""
     # sys.executable (not "python3"): works on Windows where python3 does not
@@ -125,25 +141,54 @@ def start_services():
     # 127.0.0.1 default (BACKEND_HOST override): matches the CORS allowlist
     # posture - the old 0.0.0.0 exposed the unauthenticated API to the LAN.
     backend_host = os.environ.get("BACKEND_HOST", "127.0.0.1")
-    print("[Omnifeed Tray] Starting backend server...")
-    # Fire-and-forget: the services outlive this script by design, so the
-    # Popen handles are not stored (nothing consumes them).
-    _spawn_low_priority(
-        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", backend_host, "--port", "8000"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    time.sleep(2)
+    # Idempotent start + stale-bind guard (v1.0.27): skip if already serving,
+    # otherwise clear any half-dead listener still holding the port before
+    # respawning. The slow graceful-shutdown teardown raced the respawn and
+    # uvicorn died on bind - silently, because output went to DEVNULL. Spawn
+    # output now lands in the log files, so the probe-failure advice below is
+    # actually actionable.
+    def _already_up(url: str) -> bool:
+        try:
+            return requests.get(url, timeout=2.0).status_code < 500
+        except Exception:
+            return False
+
+    if _already_up(f"{BACKEND_URL}/api/system/status"):
+        print("[Omnifeed Tray] Backend(:8000) already serving; not respawning.")
+    else:
+        _kill_port(8000)
+        print("[Omnifeed Tray] Starting backend server...")
+        # Fire-and-forget: the services outlive this script by design, so the
+        # Popen handles are not stored (nothing consumes them). The log file
+        # handle is inherited by the child, so closing it here is safe.
+        logf = _open_log("backend.log")
+        try:
+            _spawn_low_priority(
+                [sys.executable, "-m", "uvicorn", "backend.main:app", "--host", backend_host, "--port", "8000"],
+                stdout=logf,
+                stderr=subprocess.STDOUT,
+            )
+        finally:
+            logf.close()
+        time.sleep(2)
 
     # npm is a .cmd shim on Windows; subprocess needs the exact file name.
     npm = "npm.cmd" if os.name == "nt" else "npm"
-    print("[Omnifeed Tray] Starting frontend server...")
-    _spawn_low_priority(
-        [npm, "start", "--", "-p", "3000"],
-        cwd="frontend",
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    if _already_up("http://localhost:3000/"):
+        print("[Omnifeed Tray] Frontend(:3000) already serving; not respawning.")
+    else:
+        _kill_port(3000)
+        print("[Omnifeed Tray] Starting frontend server...")
+        logf = _open_log("next.log")
+        try:
+            _spawn_low_priority(
+                [npm, "start", "--", "-p", "3000"],
+                cwd="frontend",
+                stdout=logf,
+                stderr=subprocess.STDOUT,
+            )
+        finally:
+            logf.close()
 
     # Launch != ready: npm's shim + Next boot takes ~30s here (uvicorn ~5-15s),
     # and the old sleep(2) + "Services launched successfully" declared victory
