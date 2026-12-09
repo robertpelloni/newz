@@ -2,6 +2,13 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.24] - 2026-12-08
+
+### Changed
+
+- **`useExportMenu` extraction** (Dashboard decomposition milestone): the export dropdown's open state and both download paths moved from `page.tsx` into `frontend/src/hooks/useExportMenu.ts` — server-side topics export (with the v1.0.x open-redirect guard and synthetic-anchor download preserved verbatim) and client-side bookmarks export (JSON / Markdown reading list with annotations). ~120 lines out of the component; filters and bookmark state flow in as read-only inputs.
+- Verified: eslint + production build clean; live smoke renders all five menu items, the bookmarks fail-closed alert fires exactly as designed with zero starred topics, and the backend export endpoint answers 200.
+
 ## [1.0.23] - 2026-12-08
 
 ### Changed

@@ -7,6 +7,7 @@ import { useSyncEngine } from "../hooks/useSyncEngine";
 import { useOfflineVault } from "../hooks/useOfflineVault";
 import { useFeedSources } from "../hooks/useFeedSources";
 import { useTopicDetail } from "../hooks/useTopicDetail";
+import { useExportMenu } from "../hooks/useExportMenu";
 import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
@@ -91,7 +92,6 @@ export default function Dashboard() {
   const [liveAlert, setLiveAlert] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [oledMode, setOledMode] = useState<boolean>(false);
-  const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
   const [pageSize] = useState<number>(9);
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -193,6 +193,23 @@ export default function Dashboard() {
     isSummarizing,
     summarize: handleSummarize,
   } = useTopicDetail();
+
+  // Export menu state + download actions now live in useExportMenu (v1.0.24);
+  // handlers keep their historical names via alias so the menu JSX and the
+  // keyboard handler are untouched.
+  const {
+    showExportMenu,
+    setShowExportMenu,
+    exportTopics: handleExport,
+    exportBookmarks: handleExportBookmarks,
+  } = useExportMenu({
+    sortBy,
+    activeCategory,
+    searchQuery,
+    topics,
+    bookmarkedIds,
+    bookmarkAnnotations,
+  });
 
   // Offline cache modal + metrics now live in useOfflineVault (v1.0.21).
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
@@ -750,79 +767,6 @@ export default function Dashboard() {
       } catch (e) {
         console.error("Shutdown error:", e);
       }
-    }
-  };
-
-  const handleExport = (format: "json" | "csv", includeArticles: boolean = false) => {
-    setShowExportMenu(false);
-    const url = new URL(`${API_BASE}/api/topics/export`);
-    url.searchParams.append("format", format);
-    url.searchParams.append("sort_by", sortBy);
-    if (activeCategory !== "All") url.searchParams.append("category", activeCategory);
-    if (searchQuery.trim()) url.searchParams.append("q", searchQuery.trim());
-    if (includeArticles) url.searchParams.append("include_articles", "true");
-    // SAFETY (open-redirect guard): the destination origin is fixed to API_BASE
-    // at build time and user filter text only ever lands in encoded query
-    // values, so this is our own export endpoint, never arbitrary navigation.
-    // Assert the origin anyway: fail closed so a future refactor cannot
-    // silently turn the export download into an open redirect.
-    if (url.origin !== new URL(API_BASE).origin) {
-      throw new Error(`export URL escaped the API origin: ${url.origin}`);
-    }
-    // Trigger via a synthetic anchor rather than window.open: anchor clicks
-    // are exempt from popup blockers and let us pin rel="noopener noreferrer"
-    // explicitly. Same UX as before (the backend serves the export as a
-    // Content-Disposition download in a new tab).
-    const anchor = document.createElement("a");
-    anchor.href = url.toString();
-    anchor.target = "_blank";
-    anchor.rel = "noopener noreferrer";
-    anchor.click();
-  };
-
-  const handleExportBookmarks = (format: "markdown" | "json") => {
-    setShowExportMenu(false);
-    const saved = topics.filter((t) => bookmarkedIds.includes(t.id));
-    if (saved.length === 0) {
-      alert("No bookmarked topics to export. Star a topic first!");
-      return;
-    }
-
-    if (format === "json") {
-      const enriched = saved.map((t) => ({
-        ...t,
-        annotation: bookmarkAnnotations[t.id] || null,
-      }));
-      const blob = new Blob([JSON.stringify(enriched, null, 2)], { type: "application/json" });
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = dlUrl;
-      a.download = `omnifeed_bookmarks_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(dlUrl);
-    } else {
-      let md = `# Omnifeed Intelligence Reading List\n\n*Generated on: ${new Date().toUTCString()}*\n\n`;
-      saved.forEach((t, i) => {
-        const anno = bookmarkAnnotations[t.id];
-        md += `### ${i + 1}. [${t.category?.toUpperCase() || "GENERAL"}] ${t.title}\n\n`;
-        md += `> ${t.summary}\n\n`;
-        md += `- **Articles correlated**: ${t.article_count}\n`;
-        md += `- **Last updated**: ${t.last_updated || "N/A"}\n`;
-        if (anno && anno.note) {
-          md += `- **Note**: ${anno.note}\n`;
-        }
-        if (anno && anno.tags && anno.tags.length > 0) {
-          md += `- **Tags**: ${anno.tags.map((tg) => `#${tg}`).join(" ")}\n`;
-        }
-        md += `\n---\n\n`;
-      });
-      const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = dlUrl;
-      a.download = `omnifeed_bookmarks_${new Date().toISOString().slice(0, 10)}.md`;
-      a.click();
-      URL.revokeObjectURL(dlUrl);
     }
   };
 
