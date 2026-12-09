@@ -852,6 +852,42 @@ export default function Dashboard() {
             <span>{autopilotEnabled ? `⚡ Autopilot #${autopilotStats.runCount || 1}` : "⚡ Autopilot"}</span>
           </button>
 
+          {/* Manage Feeds Button with Health Indicator */}
+          <button
+            onClick={() => setShowFeedsModal(true)}
+            title={`Manage RSS/Atom feeds (${feedSources.length} active)${feedHealthSummary ? ` - Uptime: ${feedHealthSummary.uptimePct}%` : ""}`}
+            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition flex items-center space-x-1"
+          >
+            <span>📡 Feeds</span>
+            {feedSources.length > 0 && (
+              <span className="text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.2 rounded-full font-bold">
+                {feedSources.length}
+              </span>
+            )}
+            {feedHealthSummary && feedHealthSummary.unreachable > 0 && (
+              <span
+                title={`${feedHealthSummary.unreachable} feed(s) unreachable or degraded`}
+                className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1 py-0.2 rounded font-bold"
+              >
+                ⚠️ {feedHealthSummary.unreachable}
+              </span>
+            )}
+          </button>
+
+          {/* Offline Cache Manager Button */}
+          <button
+            onClick={() => openOfflineModal()}
+            title="Manage IndexedDB and LocalStorage offline caches and backup offline intelligence archive"
+            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-cyan-300 transition flex items-center space-x-1"
+          >
+            <span>💾 Cache</span>
+            {offlineMetrics.topicCount > 0 && (
+              <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800 px-1.5 py-0.2 rounded-full font-bold">
+                {offlineMetrics.topicCount}
+              </span>
+            )}
+          </button>
+
           {/* Audio Chime Notification Toggle & Volume Controls */}
           <div className="relative inline-flex items-center">
             <button
@@ -872,6 +908,7 @@ export default function Dashboard() {
             <button
               onClick={() => setShowAudioSettings((prev) => !prev)}
               title="Configure audio chime volume and tone synthesis"
+              aria-label="Configure audio alert volume and tone settings"
               className={`px-1.5 py-1.5 text-xs font-semibold rounded-r border-t border-r border-b transition ${
                 audioAlertsEnabled
                   ? "bg-amber-950/40 text-amber-400 border-amber-500/50 hover:bg-amber-900/60"
@@ -952,42 +989,6 @@ export default function Dashboard() {
               </div>
             )}
           </div>
-
-          {/* Manage Feeds Button with Health Indicator */}
-          <button
-            onClick={() => setShowFeedsModal(true)}
-            title={`Manage RSS/Atom feeds (${feedSources.length} active)${feedHealthSummary ? ` - Uptime: ${feedHealthSummary.uptimePct}%` : ""}`}
-            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-200 transition flex items-center space-x-1"
-          >
-            <span>📡 Feeds</span>
-            {feedSources.length > 0 && (
-              <span className="text-[10px] bg-slate-700 text-slate-300 px-1.5 py-0.2 rounded-full font-bold">
-                {feedSources.length}
-              </span>
-            )}
-            {feedHealthSummary && feedHealthSummary.unreachable > 0 && (
-              <span
-                title={`${feedHealthSummary.unreachable} feed(s) unreachable or degraded`}
-                className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1 py-0.2 rounded font-bold"
-              >
-                ⚠️ {feedHealthSummary.unreachable}
-              </span>
-            )}
-          </button>
-
-          {/* Offline Cache Manager Button */}
-          <button
-            onClick={() => openOfflineModal()}
-            title="Manage IndexedDB and LocalStorage offline caches and backup offline intelligence archive"
-            className="px-2.5 py-1.5 text-xs font-semibold rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-cyan-300 transition flex items-center space-x-1"
-          >
-            <span>💾 Cache</span>
-            {offlineMetrics.topicCount > 0 && (
-              <span className="text-[10px] bg-cyan-950 text-cyan-400 border border-cyan-800 px-1.5 py-0.2 rounded-full font-bold">
-                {offlineMetrics.topicCount}
-              </span>
-            )}
-          </button>
 
           {/* OLED Contrast Switch */}
           <button

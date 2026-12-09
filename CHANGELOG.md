@@ -2,6 +2,14 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.26] - 2026-12-08
+
+### Changed
+
+- **Dashboard layout value-ranking pass** (directive Section 1): the toolbar's 12 controls re-clustered by value tier — data & automation (Sync Ingestion, Delta, Autopilot, Feeds with its ⚠️ health badge, Cache) now sits as one unified block so freshness controls and feed health read together; then preferences (Audio + settings gear, OLED), outputs (Export, Firehose), help (Keys), and danger (Quit Server, still last). The audio settings gear also gained an `aria-label` (it renders as a bare glyph beside its paired toggle).
+- Audit finding: the filter/sort surface was verified complete — the sort select exposes all four modes (Recent / Most Active / Controversy / Polarity) with matching offline sort branches and tooltips; no state-wired-but-unexposed controls were found.
+- Verified: eslint + `tsc --noEmit` + production build clean; live DOM smoke confirms the new order, the Feeds modal working from its new position, and zero 4xx/5xx.
+
 ## [1.0.25] - 2026-12-08
 
 ### Changed
