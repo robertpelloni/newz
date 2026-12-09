@@ -34,8 +34,13 @@ Latest, highly detailed deployment and environment setup instructions.
 
 The system tray and `npm start` run **`next start`** - a PRODUCTION server that
 serves the last `next build` output from `frontend/.next/`, NOT live sources.
-After ANY frontend source change: run `npm run build` (throttled below-normal),
-then restart the frontend (`scripts/system_tray.py --start` is idempotent).
+After ANY frontend source change use this exact order:
+
+1. STOP the frontend (kill the :3000 listener - `scripts/system_tray.py --start`
+   is idempotent and will respawn it later).
+2. Run `npm run build`, throttled to below-normal priority.
+3. START via `scripts/system_tray.py --start`.
+
 Never run `next build` while `next start` is serving from the same `.next/` -
 the server serves a half-rewritten bundle (stale chunks 400, blank app). The
 Tauri bundle build is exempt: `build:tauri-web` writes to `.next-tauri/`.

@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useState } from "react";
+
+// ---------------------------------------------------------------------------
+// Display-Mode foundation (v1.0.32) - see docs/COMPETITIVE_PARITY.md.
+//
+// WHY: every customer-facing surface (web, desktop wrapper, mobile, whitelabel)
+// must present a DEFAULT experience visually identical to competing feed
+// readers (Feedly / Inoreader / Reeder element parity), while everything we do
+// BETTER than them stays built, maintained, and one switch away. This module
+// is the single source of truth for that switch:
+//
+//   "parity"   (default) - only elements competitors have, familiar names.
+//   "advanced"          - reveals every beyond-parity capability.
+//
+// The feature REGISTRY (below) is data-driven on purpose: adding a new
+// capability means declaring its tier here once, then gating its UI with
+// showFeature(). The mode is mirrored onto <html data-display-mode> so CSS
+// (and future whitelabel themes) can gate without JS.
+// ---------------------------------------------------------------------------
+
+export type DisplayMode = "parity" | "advanced";
+
+export interface FeatureDef {
+  /** Stable id used by showFeature() call sites. */
+  id: string;
+  /** Human label for settings/debug surfaces. */
+  label: string;
+  /**
+   * "parity"   - competitors have an equivalent; visible in BOTH modes.
+   * "advanced" - beyond-parity capability; hidden unless mode is "advanced".
+   */
+  tier: "parity" | "advanced";
+  /** Why this tier (the parity-matrix rationale). */
+  why: string;
+}
+
+export const FEATURES: FeatureDef[] = [
+  { id: "refresh-sync", label: "Refresh / Sync Ingestion", tier: "parity",
+    why: "Every feed reader has a Refresh control (Feedly R, Inoreader R)." },
+  { id: "feed-sources", label: "Feed Sources & Subscriptions", tier: "parity",
+    why: "Follow Sources / Add feed exists in every competitor." },
+  { id: "offline-saved", label: "Saved / Offline Cache", tier: "parity",
+    why: "Read Later + offline reading are standard (Feedly Read Later, Inoreader Saved)." },
+  { id: "theme-toggle", label: "Theme switch", tier: "parity",
+    why: "Dark/Light theme switching is standard; our OLED is just a theme." },
+  { id: "export-opml", label: "Export / OPML", tier: "parity",
+    why: "OPML import/export is table stakes for feed readers." },
+  { id: "keyboard-shortcuts", label: "Keyboard shortcuts", tier: "parity",
+    why: "Feedly '?' overlay and Inoreader 'H' overlay set the expectation." },
+  { id: "delta-sync", label: "Delta Sync", tier: "advanced",
+    why: "No competitor exposes a bandwidth-tiered incremental sync control." },
+  { id: "autopilot", label: "Autopilot ingestion pipeline", tier: "advanced",
+    why: "Background ingestion is implicit in competitors; our explicit pipeline + cycle telemetry is beyond parity." },
+  { id: "audio-alerts", label: "Audio alerts & tone synthesis", tier: "advanced",
+    why: "No major feed reader ships chime/tone alert customization." },
+  { id: "firehose", label: "Firehose micro-commentary stream", tier: "advanced",
+    why: "Live cross-platform micro-commentary aggregation is unique to us." },
+  { id: "sentiment-pulse", label: "Sentiment pulse", tier: "advanced",
+    why: "Cross-source sentiment telemetry has no competitor equivalent." },
+  { id: "deep-dive", label: "Deep-Dive intelligence briefings", tier: "advanced",
+    why: "Entity/timeline/synthesis briefings exceed competitor article views (parity target: a plainer topic detail)." },
+];
+
+const STORAGE_KEY = "omnifeed_display_mode";
+
+const TIER_BY_ID = new Map<string, FeatureDef["tier"]>(FEATURES.map((f) => [f.id, f.tier]));
+
+/** Server-safe read: anything unknown or missing falls back to "parity" -
+ *  the DEFAULT must never accidentally expose advanced surfaces (fail-closed
+ *  toward parity, the same posture as the offline export UX). */
+export function loadDisplayMode(): DisplayMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw === "advanced" ? "advanced" : "parity";
+  } catch {
+    return "parity";
+  }
+}
+
+export function useDisplayMode(): {
+  mode: DisplayMode;
+  setMode: (_m: DisplayMode) => void;
+  /** True when a feature should be visible in the current mode. */
+  showFeature: (_id: string) => boolean;
+} {
+  // Hydrated after mount (not in the initializer) so server-rendered HTML is
+  // always the parity default - no hydration mismatch on first paint.
+  const [mode, setModeState] = useState<DisplayMode>("parity");
+
+  useEffect(() => {
+    setModeState(loadDisplayMode());
+  }, []);
+
+  // Mirror onto <html> for CSS/whitelabel gating. Done in an effect (and not
+  // render) to keep the DOM mutation out of the render phase.
+  useEffect(() => {
+    document.documentElement.dataset.displayMode = mode;
+  }, [mode]);
+
+  const setMode = useCallback((m: DisplayMode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem(STORAGE_KEY, m);
+    } catch {
+      // Best-effort persistence: a storage failure must not break the toggle
+      // (private-mode browsers); the session still switches live.
+    }
+  }, []);
+
+  const showFeature = useCallback(
+    (id: string) => {
+      const tier = TIER_BY_ID.get(id);
+      // Unknown ids are treated as parity-visible: a feature missing from the
+      // registry is a documentation bug, not a reason to vanish from the UI.
+      if (tier === undefined || tier === "parity") return true;
+      return mode === "advanced";
+    },
+    [mode],
+  );
+
+  return { mode, setMode, showFeature };
+}

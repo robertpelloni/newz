@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.32] - 2026-12-09
+
+### Added (Parity Program P0: display-mode foundation)
+
+- **`frontend/src/lib/displayMode.ts`**: the parity/advanced switch foundation - a data-driven feature registry (12 capabilities tiered "parity" vs "advanced" with rationale strings), a persisted `useDisplayMode()` hook (localStorage, fail-closed to "parity", SSR-safe hydration), and an `<html data-display-mode>` mirror for CSS/whitelabel gating.
+- **Toolbar display-mode switch** ("🎯 Parity" / "⚡ Advanced") with tooltips explaining both postures. Default is **parity**: Delta Sync, Autopilot, Audio alerts, and the Firehose stream are hidden so the control bar shows only what competing feed readers have (Refresh, Feeds, Saved/Cache, theme, Export, Keys). One click reveals the full beyond-parity set; the choice persists across reloads. Nothing is removed - all capabilities keep developing behind the switch.
+- Verified end-to-end: parity default hides advanced controls while parity controls stay visible; toggle reveals them; mode survives reload; zero console errors. eslint/tsc/build green.
+
+### Fixed
+
+- `DEPLOY.md` frontend-serving workflow ordering clarified to stop -> build -> start (the earlier wording could be read as build-while-serving, the exact wedge trigger).
+
 ## [1.0.31] - 2026-12-09
 
 ### Added (P1: dead-letter ingestion tracking - top critique item)

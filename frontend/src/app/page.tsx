@@ -8,6 +8,7 @@ import { useOfflineVault } from "../hooks/useOfflineVault";
 import { useFeedSources } from "../hooks/useFeedSources";
 import { useTopicDetail } from "../hooks/useTopicDetail";
 import { useExportMenu } from "../hooks/useExportMenu";
+import { useDisplayMode } from "../lib/displayMode";
 import { useSystemControls } from "../hooks/useSystemControls";
 import { API_BASE } from "../utils/apiBase";
 import {
@@ -82,6 +83,10 @@ export default function Dashboard() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [pulse, setPulse] = useState<SentimentPulse | null>(null);
+  // Display-mode switch (parity default; see docs/COMPETITIVE_PARITY.md).
+  // showFeature() gates every beyond-parity control below so the default UI
+  // matches competing feed readers element-for-element.
+  const { mode: displayMode, setMode: setDisplayMode, showFeature } = useDisplayMode();
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
@@ -805,7 +810,8 @@ export default function Dashboard() {
             )}
           </button>
 
-          {/* Manual Incremental Delta Sync Button */}
+          {/* Manual Incremental Delta Sync Button (advanced tier) */}
+          {showFeature("delta-sync") && (
           <button
             onClick={triggerIncrementalDeltaSync}
             disabled={isSyncingDelta || isOffline}
@@ -814,8 +820,10 @@ export default function Dashboard() {
           >
             <span>{isSyncingDelta ? "🔄 Syncing..." : "🔄 Delta"}</span>
           </button>
+          )}
 
-          {/* Autopilot Ingestion Toggle */}
+          {/* Autopilot Ingestion Toggle (advanced tier) */}
+          {showFeature("autopilot") && (
           <button
             onClick={async () => {
               const nextState = !autopilotEnabled;
@@ -853,6 +861,7 @@ export default function Dashboard() {
             <span className={`inline-block w-1.5 h-1.5 rounded-full ${autopilotEnabled ? "bg-cyan-400 animate-ping" : "bg-slate-500"}`} />
             <span>{autopilotEnabled ? `⚡ Autopilot #${autopilotStats.runCount || 1}` : "⚡ Autopilot"}</span>
           </button>
+          )}
 
           {/* Manage Feeds Button with Health Indicator */}
           <button
@@ -890,7 +899,8 @@ export default function Dashboard() {
             )}
           </button>
 
-          {/* Audio Chime Notification Toggle & Volume Controls */}
+          {/* Audio Chime Notification Toggle & Volume Controls (advanced tier) */}
+          {showFeature("audio-alerts") && (
           <div className="relative inline-flex items-center">
             <button
               onClick={() => {
@@ -991,6 +1001,22 @@ export default function Dashboard() {
               </div>
             )}
           </div>
+          )}
+
+          {/* Display-mode switch (parity <-> advanced). Parity is the default
+              on every surface (incl. whitelabel): it shows only elements that
+              competing feed readers have. Advanced reveals our beyond-parity
+              capabilities. Persisted in localStorage; see lib/displayMode.ts. */}
+          <button
+            onClick={() => setDisplayMode(displayMode === "advanced" ? "parity" : "advanced")}
+            title={displayMode === "advanced"
+              ? "Advanced mode: showing Omnifeed's beyond-parity capabilities. Click for Parity mode (only what competing feed readers have)"
+              : "Parity mode: showing only the elements every competing feed reader has. Click for Advanced mode (firehose, autopilot, delta sync, audio alerts)"}
+            aria-label="Toggle between Parity and Advanced display modes"
+            className={`px-2.5 py-1.5 text-xs font-semibold rounded border transition ${displayMode === "advanced" ? "bg-purple-900/60 text-purple-300 border-purple-700" : "bg-slate-800 text-slate-300 border-slate-700 hover:text-white"}`}
+          >
+            {displayMode === "advanced" ? "⚡ Advanced" : "🎯 Parity"}
+          </button>
 
           {/* OLED Contrast Switch */}
           <button
@@ -1058,6 +1084,7 @@ export default function Dashboard() {
             )}
           </div>
 
+          {showFeature("firehose") && (
           <button
             onClick={handleFirehosePulse}
             disabled={isFirehosing}
@@ -1066,6 +1093,7 @@ export default function Dashboard() {
           >
             <span>{isFirehosing ? "🌊 Firehose Pulsing..." : "🌊 Stream Firehose"}</span>
           </button>
+          )}
 
                     <button
             onClick={() => setShowShortcutsModal(true)}
