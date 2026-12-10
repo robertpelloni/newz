@@ -34,6 +34,10 @@ export interface UseReadStateResult {
   isRead: (_id: number) => boolean;
   /** Mark a topic read. Idempotent; no-op for already-read ids. */
   markRead: (_id: number) => void;
+  /** Mark a topic UNREAD (the per-item undo - v1.0.39). */
+  markUnread: (_id: number) => void;
+  /** Bulk mark (mark-all-read). One persist write for the whole batch. */
+  markReadMany: (_ids: number[]) => void;
 }
 
 function loadRead(): number[] {
@@ -79,5 +83,27 @@ export function useReadState(): UseReadStateResult {
 
   const isRead = useCallback((id: number) => readIds.includes(id), [readIds]);
 
-  return { readIds, isRead, markRead };
+  const markUnread = useCallback((id: number) => {
+    setReadIds((prev) => {
+      if (!prev.includes(id)) return prev;
+      const next = prev.filter((x) => x !== id);
+      persist(next);
+      return next;
+    });
+  }, []);
+
+  // Bulk path for mark-all-read: one state update + one persist for the whole
+  // batch instead of N re-serializations (the per-id path would rewrite the
+  // full array N times on a 100-topic view).
+  const markReadMany = useCallback((ids: number[]) => {
+    setReadIds((prev) => {
+      const set = new Set(prev);
+      for (const id of ids) set.add(id);
+      const next = [...set].slice(-MAX_READ);
+      persist(next);
+      return next;
+    });
+  }, []);
+
+  return { readIds, isRead, markRead, markUnread, markReadMany };
 }

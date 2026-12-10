@@ -51,6 +51,8 @@ export const FEATURES: FeatureDef[] = [
     why: "Feedly and Inoreader anchor their entire UI on exactly this left rail - core navigation in both display modes." },
   { id: "layout-switcher", label: "Layout & theme switcher (List/Magazine/Cards + themes)", tier: "parity",
     why: "Feedly, Inoreader and Reeder all ship a prominent view-mode + theme control - users expect to pick their reading density." },
+  { id: "triage-tools", label: "Triage tools (Mark all read + Unread filter)", tier: "parity",
+    why: "Feedly's mark-all-as-read and unread-only toggle are core triage workflows (COMPETITIVE_PARITY lines 56/69)." },
   { id: "delta-sync", label: "Delta Sync", tier: "advanced",
     why: "No competitor exposes a bandwidth-tiered incremental sync control." },
   { id: "autopilot", label: "Autopilot ingestion pipeline", tier: "advanced",

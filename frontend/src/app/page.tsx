@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useAudioAlerts } from "../hooks/useAudioAlerts";
 import { useBookmarks } from "../hooks/useBookmarks";
 import { useSyncEngine } from "../hooks/useSyncEngine";
@@ -96,7 +96,7 @@ export default function Dashboard() {
   const { layout, theme, setLayout, setTheme } = useLayoutMode();
   // Read-state tracking (v1.0.37): competitor-grade "mark read" triage -
   // persisted set, dimmed read cards, driven by the m key and card UI.
-  const { readIds, markRead } = useReadState();
+  const { readIds, markRead, markUnread, markReadMany } = useReadState();
   const [activeCategory, setActiveCategory] = useState<string>("All");
   // Global per-folder facet totals from /api/topics (v1.0.33) - feeds the
   // parity sidebar's folder rail with competitor-true totals.
@@ -107,6 +107,9 @@ export default function Dashboard() {
   // Unread facet (v1.0.38): drives the folder tree's unread badges; refetched
   // whenever the read set changes so the numbers stay exact.
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+  // Unread-only filter (v1.0.39, parity line 56): orthogonal to Bookmarks -
+  // both can apply at once; the visibleTopics memo composes them.
+  const [showOnlyUnread, setShowOnlyUnread] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
   const [wsConnected, setWsConnected] = useState(false);
@@ -156,6 +159,29 @@ export default function Dashboard() {
     handleBatchUnbookmarkVisible,
     handleSaveAnnotation,
   } = useBookmarks({ topics, onAlert: setLiveAlert });
+
+  // The grid's visible set (v1.0.39): ONE filter expression shared by the
+  // topic map and the mark-all-read button so the two can never disagree
+  // about what "the current view" means. The bookmarks/category/tag rules
+  // are unchanged from the inline filter this replaces; the unread rule is
+  // new and composes orthogonally. Declared after the hooks that feed it
+  // (TDZ: block-scoped consts cannot be referenced above their declaration).
+  const visibleTopics = useMemo(
+    () =>
+      topics.filter((t) => {
+        if (showOnlyBookmarks) {
+          if (!bookmarkedIds.includes(t.id)) return false;
+          if (activeCategory !== "All" && (t.category || "").toLowerCase() !== activeCategory.toLowerCase()) return false;
+          if (activeBookmarkTagFilter) {
+            const tags = bookmarkAnnotations[t.id]?.tags || [];
+            if (!tags.includes(activeBookmarkTagFilter)) return false;
+          }
+        }
+        if (showOnlyUnread && readIds.includes(t.id)) return false;
+        return true;
+      }),
+    [topics, showOnlyBookmarks, showOnlyUnread, bookmarkedIds, activeCategory, activeBookmarkTagFilter, bookmarkAnnotations, readIds]
+  );
   const [autopilotEnabled, setAutopilotEnabled] = useState<boolean>(false);
   const [autopilotStats, setAutopilotStats] = useState<{ runCount: number; lastRun: string | null }>({
     runCount: 0,
@@ -465,8 +491,13 @@ export default function Dashboard() {
         const readTarget = selectedTopicId ?? (focusedTopicIndex >= 0 && focusedTopicIndex < topics.length ? topics[focusedTopicIndex].id : null);
         if (readTarget !== null) {
           e.preventDefault();
-          markRead(readTarget);
-          setLiveAlert("Marked as read");
+          // M toggles read/unread (parity line 71) - the undo is the same
+          // keystroke, like competitors. readIds is in the effect deps so the
+          // toggle always sees the CURRENT read state.
+          const wasRead = readIds.includes(readTarget);
+          if (wasRead) markUnread(readTarget);
+          else markRead(readTarget);
+          setLiveAlert(wasRead ? "Marked as unread" : "Marked as read");
           setTimeout(() => setLiveAlert(null), 1500);
         }
       } else if (e.key === "r" || e.key === "R") {
@@ -505,7 +536,7 @@ export default function Dashboard() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [topics, page, totalPages, selectedTopicId, focusedTopicIndex, showShortcutsModal, showFeedsModal, showOfflineModal, showExportMenu]);
+  }, [topics, page, totalPages, selectedTopicId, focusedTopicIndex, showShortcutsModal, showFeedsModal, showOfflineModal, showExportMenu, readIds]);
   // Fetch initial telemetry and pulse + resilient live WebSocket connection with exponential backoff
   useEffect(() => {
     fetchSystemData();
@@ -1308,6 +1339,38 @@ export default function Dashboard() {
               <span>★ Bookmarks</span>
               <span className="text-[10px] px-1 py-0.2 rounded-full bg-slate-900/40">{bookmarkedIds.length}</span>
             </button>
+            {/* Unread-only filter (parity line 56). Client-side read tracking,
+                same posture as the Bookmarks filter. */}
+            <button
+              onClick={() => setShowOnlyUnread(!showOnlyUnread)}
+              title="Show only topics you have not marked read (client-side read tracking; M toggles individual topics)"
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap flex items-center space-x-1 border ${
+                showOnlyUnread
+                  ? "bg-cyan-500 text-slate-950 border-cyan-400"
+                  : "bg-slate-800/80 text-cyan-300 border-slate-700 hover:bg-slate-800"
+              }`}
+            >
+              <span>● Unread</span>
+            </button>
+            {/* Mark all read (parity line 69). Scope = the CURRENT filtered
+                view, and it shares the visibleTopics memo with the grid so
+                the two can never disagree. Confirmed because it is bulk; the
+                per-item undo is M or the clickable Read chip. */}
+            <button
+              onClick={() => {
+                const ids = visibleTopics.map((t) => t.id);
+                if (ids.length === 0) return;
+                if (confirm(`Mark ${ids.length} topic(s) in the current view as read?`)) {
+                  markReadMany(ids);
+                  setLiveAlert(`Marked ${ids.length} topics as read`);
+                  setTimeout(() => setLiveAlert(null), 2000);
+                }
+              }}
+              title="Mark every topic in the current filtered view as read (undo individual topics with M or the Read chip)"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap border bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-800"
+            >
+              <span>✓ Mark all read</span>
+            </button>
             {categories.map((cat) => (
               <button
                 title={`Filter the stream to ${cat} stories`}
@@ -1469,18 +1532,7 @@ export default function Dashboard() {
                   : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
               }
             >
-              {(showOnlyBookmarks
-                ? topics.filter((t) => {
-                    if (!bookmarkedIds.includes(t.id)) return false;
-                    if (activeCategory !== "All" && (t.category || "").toLowerCase() !== activeCategory.toLowerCase()) return false;
-                    if (activeBookmarkTagFilter) {
-                      const tags = bookmarkAnnotations[t.id]?.tags || [];
-                      if (!tags.includes(activeBookmarkTagFilter)) return false;
-                    }
-                    return true;
-                  })
-                : topics
-              ).map((t, idx) => {
+              {visibleTopics.map((t, idx) => {
                 const isBookmarked = bookmarkedIds.includes(t.id);
                 const isFocused = idx === focusedTopicIndex;
                 const isRead = readIds.includes(t.id);
@@ -1510,12 +1562,18 @@ export default function Dashboard() {
                             {t.category || "General"}
                           </span>
                           {isRead && (
-                            <span
-                              title="Marked as read (press m to mark the focused topic read)"
-                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800/70 text-slate-400 border border-slate-700/60"
+                            <button
+                              onClick={(e) => {
+                                // stopPropagation: the chip is an undo control,
+                                // not a card click - it must not open the deep-dive.
+                                e.stopPropagation();
+                                markUnread(t.id);
+                              }}
+                              title="Marked as read - click to mark unread (or press M on the focused topic)"
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-800/70 text-slate-400 border border-slate-700/60 hover:text-cyan-300 hover:border-cyan-500/50 transition"
                             >
                               ✓ Read
-                            </span>
+                            </button>
                           )}
                           {t.is_breaking && (
                             <span
@@ -2472,7 +2530,7 @@ export default function Dashboard() {
                 <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-amber-400 font-mono">f</kbd>
               </div>
               <div className="flex items-center justify-between py-1.5">
-                <span className="text-slate-300">Mark focused / open topic as read</span>
+                <span className="text-slate-300">Mark focused / open topic read / unread (toggle)</span>
                 <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">m</kbd>
               </div>
               <div className="flex items-center justify-between py-1.5">
