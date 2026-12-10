@@ -2,6 +2,14 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.38] - 2026-12-09
+
+### Added (Parity Program P1 completion: folder tree with unread counts)
+
+- **Expandable folder tree** (`ParitySidebar`): each folder row gains a chevron (persisted open/closed state in `omnifeed.sidebar_tree_expanded`, fail-closed on corrupt entries) that expands to reveal the folder's loaded top topics as child rows - click a child to open its deep-dive, or "View all" to apply the folder filter. This closes the last P1 line from COMPETITIVE_PARITY.md ("folder tree with unread counts").
+- **Exact unread counts**: `GET /api/topics` gains `exclude_read_ids` (comma-separated, hard-capped at 1000 server-side) and returns `unread_category_counts` - per-folder counts of topics the client has NOT marked read. Read state stays client-side by design (no accounts); the bounded read set rides the request and only the FACET is affected (items stay unfiltered). Folder badges show unread (bold when >0) with totals in tooltips; offline/legacy payloads fall back to totals. Verified live: marking a topic read drops General 115 → 114 exactly, child rows open the deep-dive overlay, tree expansion survives reload - zero console errors.
+- Also fixed during the cycle: the backend respawn silently failed twice because killed processes' orphaned children kept `logs/backend.log` locked (the new spawn's redirect died) - now handled by identifying holders via process command lines and killing by PID (they were our own stale spawns).
+
 ## [1.0.37] - 2026-12-09
 
 ### Added (Parity Program P3: keyboard parity)
