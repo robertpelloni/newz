@@ -706,6 +706,7 @@ def get_topics(
     page_size: int = Query(12, ge=1, le=100),
     category: Optional[str] = None,
     source_id: Optional[int] = Query(None, ge=1),
+    exclude_read_ids: Optional[str] = Query(None, description="Comma-separated topic ids the client marked read; excludes them from unread facet counts only"),
     q: Optional[str] = None,
     sort_by: str = Query("latest", pattern="^(latest|articles|controversy|sentiment)$"),
     db: Session = Depends(get_db)
@@ -788,6 +789,24 @@ def get_topics(
     )
     category_counts = {(c or "General").strip() or "General": n for c, n in facet_rows}
 
+    # v1.0.38: unread facet for the folder tree. Read state is client-side by
+    # design (no accounts), so the client sends its bounded read set and we
+    # count topics OUTSIDE it per category. The read store is capped at 500
+    # ids client-side; we hard-cap the parse at 1000 so a hostile payload
+    # cannot bloat the NOT IN list. Only the facet is affected - the items
+    # list above stays unfiltered.
+    unread_counts: dict = {}
+    if exclude_read_ids:
+        read_ids = [int(x) for x in exclude_read_ids.split(",") if x.strip().isdigit()][:1000]
+        if read_ids:
+            unread_rows = (
+                db.query(models.Topic.category, func.count(models.Topic.id))
+                .filter(models.Topic.id.notin_(read_ids))
+                .group_by(models.Topic.category)
+                .all()
+            )
+            unread_counts = {(c or "General").strip() or "General": n for c, n in unread_rows}
+
     return {
         "items": paginated_items,
         "total": total,
@@ -795,7 +814,8 @@ def get_topics(
         "page_size": page_size,
         "total_pages": total_pages,
         "sort_by": sort_by,
-        "category_counts": category_counts
+        "category_counts": category_counts,
+        "unread_category_counts": unread_counts
     }
 
 @app.get("/api/topics/export")

@@ -104,6 +104,9 @@ export default function Dashboard() {
   // Per-feed filter (v1.0.34): when set, the grid shows only topics with at
   // least one article from this source (parity rail's feed rows).
   const [activeSourceId, setActiveSourceId] = useState<number | null>(null);
+  // Unread facet (v1.0.38): drives the folder tree's unread badges; refetched
+  // whenever the read set changes so the numbers stay exact.
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
   const [wsConnected, setWsConnected] = useState(false);
@@ -658,7 +661,7 @@ export default function Dashboard() {
   useEffect(() => {
     fetchTopics();
     fetchSystemData(activeCategory);
-  }, [activeCategory, searchQuery, sortBy, page, pageSize, activeSourceId]);
+  }, [activeCategory, searchQuery, sortBy, page, pageSize, activeSourceId, readIds]);
 
   const fetchSystemData = async (cat?: string) => {
     try {
@@ -695,6 +698,10 @@ export default function Dashboard() {
       url.searchParams.append("sort_by", sortBy);
       if (activeCategory !== "All") url.searchParams.append("category", activeCategory);
       if (activeSourceId !== null) url.searchParams.append("source_id", String(activeSourceId));
+      // Unread facet (v1.0.38): send the bounded read set so the API can
+      // compute exact per-folder unread counts. The items list is NOT filtered
+      // by it - only the facet.
+      if (readIds.length > 0) url.searchParams.append("exclude_read_ids", readIds.join(","));
       if (searchQuery.trim()) url.searchParams.append("q", searchQuery.trim());
 
       const res = await fetch(url.toString());
@@ -710,6 +717,7 @@ export default function Dashboard() {
           setTotalTopics(data.total);
           setTotalPages(data.total_pages);
           if (data.category_counts) setCategoryCounts(data.category_counts);
+          if (data.unread_category_counts) setUnreadCounts(data.unread_category_counts);
           try {
             localStorage.setItem("omnifeed_cached_topics", JSON.stringify(data));
             await saveTopicsToIndexedDB(data.items);
@@ -1185,6 +1193,8 @@ export default function Dashboard() {
         <ParitySidebar
           topics={topics}
           globalCategoryCounts={categoryCounts}
+          unreadCategoryCounts={unreadCounts}
+          onOpenTopic={(id) => setSelectedTopicId(id)}
           activeSourceId={activeSourceId}
           setActiveSourceId={setActiveSourceId}
           bookmarkedCount={bookmarkedIds.length}

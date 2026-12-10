@@ -21,7 +21,11 @@ import { useMemo, useState } from "react";
 // ---------------------------------------------------------------------------
 
 export interface SidebarTopicLike {
+  id: number;
+  title?: string | null;
   category?: string | null;
+  /** Article count hint for tree child rows (the deep-dive shows the full set). */
+  article_count?: number | null;
 }
 
 export interface SidebarSourceLike {
@@ -35,6 +39,12 @@ export interface ParitySidebarProps {
   /** Global per-folder totals from the /api/topics facet. Preferred over the
    *  page-derived fallback: competitors show folder TOTALS, not page counts. */
   globalCategoryCounts?: Record<string, number>;
+  /** Unread facet (v1.0.38): per-folder count of topics the client has NOT
+   *  marked read (exact global numbers - the client sends its bounded read
+   *  set). Absent on offline/legacy payloads, which fall back to totals. */
+  unreadCategoryCounts?: Record<string, number>;
+  /** Open a topic deep-dive from a tree child row. */
+  onOpenTopic: (_id: number) => void;
   /** Per-feed filter (v1.0.34): id of the source whose topics the grid shows.
    *  Feed rows and folder rows are ALTERNATIVE navigation axes (Feedly/Inoreader
    *  semantics): selecting one clears the other. */
@@ -54,6 +64,8 @@ const STORAGE_KEY = "omnifeed_parity_sidebar_collapsed";
 export function ParitySidebar({
   topics,
   globalCategoryCounts,
+  unreadCategoryCounts,
+  onOpenTopic,
   activeSourceId,
   setActiveSourceId,
   bookmarkedCount,
@@ -84,6 +96,37 @@ export function ParitySidebar({
       return next;
     });
   };
+
+  // v1.0.38: per-folder tree expansion (competitor folders are expandable
+  // trees). Persisted so the tree reopens where you left it; fail-closed to
+  // {} on a corrupt entry (v1.0.36 trust-boundary posture).
+  const TREE_KEY = "omnifeed.sidebar_tree_expanded";
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = localStorage.getItem(TREE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const toggleFolder = (category: string) => {
+    setExpandedFolders((prev) => {
+      const next = { ...prev, [category]: !prev[category] };
+      try {
+        localStorage.setItem(TREE_KEY, JSON.stringify(next));
+      } catch {
+        // Best-effort persistence; the tree still expands for this session.
+      }
+      return next;
+    });
+  };
+
+  // "All topics" unread rollup: sum of the unread facet when present.
+  const allUnread =
+    unreadCategoryCounts && Object.keys(unreadCategoryCounts).length > 0
+      ? Object.values(unreadCategoryCounts).reduce((s, n) => s + n, 0)
+      : null;
 
   // Folder counts: the API's global facet wins when present (Feedly/Inoreader
   // semantics = folder totals). The derived fallback keeps the rail honest
@@ -192,7 +235,7 @@ export function ParitySidebar({
                 setShowOnlyBookmarks(false);
                 setActiveSourceId(null);
               }}
-              title="Show topics from every folder"
+              title={`Show topics from every folder${allUnread !== null ? ` (${allUnread} unread of ${totalCount})` : ""}`}
               className={`${rowBase} ${
                 activeCategory === "All" && !showOnlyBookmarks
                   ? "text-cyan-300 font-semibold"
@@ -200,27 +243,86 @@ export function ParitySidebar({
               }`}
             >
               <span className="truncate">All topics</span>
-              <span className="text-[10px] text-slate-500 font-mono">{totalCount}</span>
+              <span className="text-[10px] font-mono text-slate-500">
+                {allUnread !== null ? (
+                  <span className={allUnread > 0 ? "text-cyan-300 font-semibold" : ""}>{allUnread}</span>
+                ) : (
+                  totalCount
+                )}
+              </span>
             </button>
-            {categoryCounts.map(([category, count]) => (
-              <button
-                key={category}
-                onClick={() => {
-                  setActiveCategory(category);
-                  setShowOnlyBookmarks(false);
-                  setActiveSourceId(null);
-                }}
-                title={`Filter the topic grid to the ${category} folder`}
-                className={`${rowBase} ${
-                  activeCategory === category && !showOnlyBookmarks
-                    ? "text-cyan-300 font-semibold"
-                    : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
-                }`}
-              >
-                <span className="truncate">{category}</span>
-                <span className="text-[10px] text-slate-500 font-mono">{count}</span>
-              </button>
-            ))}
+            {categoryCounts.map(([category, count]) => {
+              const unread = unreadCategoryCounts?.[category] ?? null;
+              const isExpanded = !!expandedFolders[category];
+              // Child rows come from the loaded topics (the grid's current
+              // pages) - a quick drill-in, not a full folder listing; the
+              // "View all" row applies the real filter for the whole folder.
+              const children = topics
+                .filter((t) => ((t.category || "General").trim() || "General") === category)
+                .slice(0, 4);
+              return (
+                <div key={category}>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => toggleFolder(category)}
+                      aria-expanded={isExpanded}
+                      aria-label={`${isExpanded ? "Collapse" : "Expand"} the ${category} folder`}
+                      title={`${isExpanded ? "Collapse" : "Expand"} the ${category} folder`}
+                      className="px-1 py-1 text-[10px] text-slate-500 hover:text-cyan-300 transition"
+                    >
+                      {isExpanded ? "▾" : "▸"}
+                    </button>
+                    <button
+                      onClick={() => {
+                        setActiveCategory(category);
+                        setShowOnlyBookmarks(false);
+                        setActiveSourceId(null);
+                      }}
+                      title={`Filter the topic grid to the ${category} folder${unread !== null ? ` (${unread} unread of ${count})` : ""}`}
+                      className={`flex-1 ${rowBase} ${
+                        activeCategory === category && !showOnlyBookmarks
+                          ? "text-cyan-300 font-semibold"
+                          : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                      }`}
+                    >
+                      <span className="truncate">{category}</span>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {unread !== null ? (
+                          <span className={unread > 0 ? "text-cyan-300 font-semibold" : ""}>{unread}</span>
+                        ) : (
+                          count
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                  {isExpanded && (
+                    <div className="ml-5 mt-0.5 space-y-0.5 border-l border-slate-800 pl-2">
+                      {children.map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => onOpenTopic(t.id)}
+                          title="Open this topic's deep-dive"
+                          className="w-full text-left px-2 py-1 rounded text-[11px] text-slate-400 hover:bg-slate-900 hover:text-cyan-300 transition truncate"
+                        >
+                          {t.title || "Untitled topic"}
+                        </button>
+                      ))}
+                      <button
+                        onClick={() => {
+                          setActiveCategory(category);
+                          setShowOnlyBookmarks(false);
+                          setActiveSourceId(null);
+                        }}
+                        title={`Show all ${count} topics in ${category}`}
+                        className="w-full text-left px-2 py-1 rounded text-[11px] text-cyan-500 hover:bg-slate-900 transition"
+                      >
+                        View all →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
