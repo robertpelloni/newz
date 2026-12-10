@@ -2,6 +2,15 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.39] - 2026-12-09
+
+### Added (Parity Program P2: the triage pair)
+
+- **Mark all as read** (parity line 69): a toolbar button that marks every topic in the CURRENT filtered view read, with a `confirm()` dialog (bulk action). Scope is computed from the shared `visibleTopics` memo - the SAME expression the grid renders - so the button and the grid can never disagree about what "the current view" means (this replaced the inline grid filter, retiring a redundancy path). Bulk persistence is one state update + one write (not N re-serializations).
+- **Unread-only filter** (parity line 56): a `● Unread` toggle (mirrors the Bookmarks toggle) that composes orthogonally with bookmarks/category filters.
+- **`m` is now a read/unread toggle** (parity line 71) and the `✓ Read` chip is clickable (per-item undo, `stopPropagation` so it never opens the deep-dive). `useReadState` gains `markUnread` + `markReadMany`.
+- Verified live: m toggles both ways, chip click undoes, mark-all dims the full visible grid (9/9), unread-only then shows 0 and restores on toggle-off, `exclude_read_ids` rides every refetch - zero console errors. eslint/tsc/build green.
+
 ## [1.0.38] - 2026-12-09
 
 ### Added (Parity Program P1 completion: folder tree with unread counts)
