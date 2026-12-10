@@ -473,12 +473,18 @@ export default function Dashboard() {
         fetchSystemData();
         setLiveAlert("Syncing feeds...");
         setTimeout(() => setLiveAlert(null), 2000);
-      } else if (e.key === "!" || e.key === "@") {
+      } else if (e.key === "!" || e.key === "@" || (e.shiftKey && (e.key === "1" || e.key === "2"))) {
         // Shift+1 / Shift+2: view-mode switch (Feedly's ⇧1/⇧2 expectation)
-        // mapped onto our List / Magazine layouts.
+        // mapped onto our List / Magazine layouts. Event-shape note (caught by
+        // QA): a real browser reports the SHIFTED character (e.key "!" / "@"),
+        // while synthetic events and some keyboard layouts report the digit
+        // plus a shift modifier. Both shapes must route here - and this branch
+        // must precede the plain-digit category switcher, which stays reserved
+        // for unshifted 1-7.
         e.preventDefault();
-        setLayout(e.key === "!" ? "list" : "magazine");
-        setLiveAlert(`Layout: ${e.key === "!" ? "List" : "Magazine"}`);
+        const listFirst = e.key === "!" || e.key === "1";
+        setLayout(listFirst ? "list" : "magazine");
+        setLiveAlert(`Layout: ${listFirst ? "List" : "Magazine"}`);
         setTimeout(() => setLiveAlert(null), 1500);
       } else if (["1", "2", "3", "4", "5", "6", "7"].includes(e.key)) {
         e.preventDefault();

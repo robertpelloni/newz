@@ -2,6 +2,18 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.37] - 2026-12-09
+
+### Added (Parity Program P3: keyboard parity)
+
+- **Full competitor keymap** (`page.tsx` keydown effect + `?` overlay): `j`/`k` topic navigation (existing), `Enter` open (existing), `b` bookmark (existing), plus **`f`** (competitor star alias), **`m`** (mark focused/open topic read), **`r`** (sync feeds & refresh grid), **`⇧1`/`⇧2`** (switch List/Magazine view), `1-7` category domains (existing), `/` search focus (existing), `Esc` close (existing), `?` help overlay (existing, now documents every key).
+- **`useReadState` hook** (`frontend/src/hooks/useReadState.ts`): persisted read tracking (`omnifeed.read_ids`, bounded 500 with oldest-first eviction, fail-closed on corrupt entries - same trust-boundary posture as v1.0.36). Read topics dim (`opacity-60 saturate-50`) with a `✓ Read` chip + tooltip so the dim is never ambiguous.
+
+### Fixed (QA-caught handler bug)
+
+- **`⇧1`/`⇧2` event-shape mismatch**: the first implementation matched only the shifted character (`e.key === "!"`/`"@"`), so synthetic events and some keyboard layouts (digit + `shiftKey`) fell through to the plain-digit category switcher - a silent wrong-action bug. Both shapes now route to the view switch, and the digit branch stays reserved for unshifted `1-7`. Verified with both event shapes via Playwright; category state untouched by either.
+- Verified: j focus, f bookmark (Read Later counter moves), m dim + chip, r sync request fires, ⇧1/⇧2 layouts, `?` overlay lists all keys - zero console errors. eslint/tsc/build green.
+
 ## [1.0.36] - 2026-12-09
 
 ### Added (Parity Program P2: layout & theme switcher)
