@@ -11,6 +11,11 @@ _reconfigure = getattr(sys.stdout, "reconfigure", None)
 if _reconfigure is not None:
     _reconfigure(encoding="utf-8")
 
+# Frontend moved to :3001 while :3000 is contested with workspace/dao Express
+# (MEMORY/HANDOFF posture). qa_cdp_audit.py already takes its target from
+# argv; mirror that convention here so the suite runs in either posture.
+TARGET_URL = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("OMNIFEED_URL", "http://localhost:3000")
+
 def test_offline_caching_and_sync():
     print("[1/9] Launching headless browser to test PWA, IndexedDB, offline filtering, bookmarks, pre-caching, and sync queue...")
     with sync_playwright() as p:
@@ -23,7 +28,7 @@ def test_offline_caching_and_sync():
 
         # Step 1: Prime cache online
         print("[2/9] Navigating while online to prime Service Worker, LocalStorage, and IndexedDB...")
-        page.goto("http://localhost:3000", wait_until="domcontentloaded")
+        page.goto(TARGET_URL, wait_until="domcontentloaded")
         page.wait_for_selector("text=OMNIFEED", timeout=10000)
         time.sleep(2)
 
@@ -153,8 +158,32 @@ def test_offline_caching_and_sync():
         precache_btn.click()
         time.sleep(1.5)
 
-        # Close modal
-        page.locator("button:has-text('✕')").click()
+        # GAP-2 fix (section 23): assert the click actually populated
+        # details_store, the store the feature writes. Mirrors the
+        # indexedDB read pattern used elsewhere in this suite.
+        precache_count = page.evaluate("""
+            async () => {
+                return new Promise((resolve) => {
+                    const req = indexedDB.open('omnifeed_offline_db');
+                    req.onsuccess = () => {
+                        const db = req.result;
+                        if (!db.objectStoreNames.contains('details_store')) return resolve(-1);
+                        const tx = db.transaction('details_store', 'readonly');
+                        const countReq = tx.objectStore('details_store').count();
+                        countReq.onsuccess = () => resolve(countReq.result);
+                        countReq.onerror = () => resolve(-1);
+                    };
+                    req.onerror = () => resolve(-1);
+                });
+            }
+        """)
+        assert isinstance(precache_count, int) and precache_count > 0, "Expected details_store.count() > 0 after Pre-Cache All Deep-Dives"
+        print(f"       Pre-cache deep-dives verified in details_store: {precache_count} entries.")
+
+        # Close modal (scoped to the offline modal's unique title: page.tsx
+        # carries six '✕' matches, so a bare has-text('✕') locator is
+        # strict-mode-fragile the moment a second modal opens).
+        page.locator("button[title='Close the offline cache panel']").click()
         time.sleep(0.5)
 
         # Step 4: Simulate offline mode
@@ -267,9 +296,13 @@ def test_offline_caching_and_sync():
         assert import_res is True, "Expected dummy vault topic and bookmarks to be imported into IndexedDB"
         print("       Vault restoration into IndexedDB successfully verified.")
 
-        # Capture screenshot for visual audit
-        os.makedirs("/home/jules/verification", exist_ok=True)
-        screenshot_path = "/home/jules/verification/offline_data_access_test.png"
+        # Capture screenshot for visual audit (repo-relative so it runs on
+        # Windows/pink as well as Linux; logs/ already holds
+        # cdp_audit_report.json from qa_cdp_audit.py).
+        _repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+        _verification_dir = os.path.join(_repo_root, "logs", "verification")
+        os.makedirs(_verification_dir, exist_ok=True)
+        screenshot_path = os.path.join(_verification_dir, "offline_data_access_test.png")
         page.screenshot(path=screenshot_path)
         print(f"       Verification screenshot captured at {screenshot_path}")
 

@@ -245,7 +245,9 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
 
         // Reconcile instead of blind-push: re-queueing the same feed offline
         // used to stack duplicates (reconcileSyncQueue dedupes by payload URL).
-        const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+        // Trust boundary: poisoned queue mirror degrades to empty.
+        const parsedOfflineQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+        const queue: Array<SyncQueueAction> = Array.isArray(parsedOfflineQueue) ? parsedOfflineQueue : [];
         const merged = reconcileSyncQueue(queue, [{
           type: "add_feed",
           timestamp: new Date().toISOString(),
@@ -287,7 +289,9 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
     } catch {
       // If network fails during online attempt, gracefully enqueue
       // (reconciled: a retried offline add must not stack duplicate entries).
-      const queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      // Trust boundary: poisoned queue mirror degrades to empty.
+      const parsedRetryQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      const queue: Array<SyncQueueAction> = Array.isArray(parsedRetryQueue) ? parsedRetryQueue : [];
       const merged = reconcileSyncQueue(queue, [{
         type: "add_feed",
         timestamp: new Date().toISOString(),
@@ -344,7 +348,9 @@ export function useFeedSources(opts: UseFeedSourcesOpts): UseFeedSourcesResult {
         setFeedSources(updated);
         await mirrorSources(updated);
 
-        const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+        // Trust boundary: poisoned queue mirror degrades to empty.
+        const parsedDeleteQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+        const queue: Array<SyncQueueAction> = Array.isArray(parsedDeleteQueue) ? parsedDeleteQueue : [];
         queue.push({
           type: "delete_feed",
           timestamp: new Date().toISOString(),

@@ -57,7 +57,7 @@ class Topic(Base):
     category: Mapped[Optional[str]] = mapped_column(String)
     # Use Vector if available, else standard JSON for embedding backup.
     # Annotated Mapped[Any]: the backing column type is chosen at runtime.
-    embedding_vector: Mapped[Any]
+    embedding_vector: Mapped[Optional[Any]]
     if HAS_VECTOR:
         embedding_vector = mapped_column(Vector(1536))
     else:

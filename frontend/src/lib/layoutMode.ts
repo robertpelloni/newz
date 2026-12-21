@@ -25,6 +25,7 @@ import { useCallback, useEffect, useState } from "react";
 
 export type LayoutId = "list" | "magazine" | "cards";
 export type ThemeId = "dark" | "light" | "sepia" | "contrast";
+export type DensityId = "comfortable" | "compact";
 
 export interface ModeOption<T extends string> {
   id: T;
@@ -55,8 +56,16 @@ export const THEMES: ModeOption<ThemeId>[] = [
     why: "Maximum figure/ground separation - for accessibility and low-vision use." },
 ];
 
+export const DENSITIES: ModeOption<DensityId>[] = [
+  { id: "comfortable", label: "Comfortable", icon: "↕",
+    why: "Default spacing rhythm - relaxed rows for casual reading." },
+  { id: "compact", label: "Compact", icon: "≡",
+    why: "Tighter rows show more topics per screen - the classic wire-service density (parity line 54)." },
+];
+
 const LAYOUT_KEY = "omnifeed.layout";
 const THEME_KEY = "omnifeed.theme";
+const DENSITY_KEY = "omnifeed.density";
 
 function readOr<T extends string>(key: string, catalog: ModeOption<T>[], fallback: T): T {
   // Fail closed: an unknown stored id (old build, hand-edited storage) falls
@@ -81,18 +90,22 @@ function write(key: string, value: string): void {
 export function useLayoutMode(): {
   layout: LayoutId;
   theme: ThemeId;
+  density: DensityId;
   setLayout: (_id: LayoutId) => void;
   setTheme: (_id: ThemeId) => void;
+  setDensity: (_id: DensityId) => void;
 } {
   // Hydration-safe: both start at the defaults and are replaced after mount,
   // exactly like useDisplayMode - a server render can't know localStorage and
   // a mismatched first paint is worse than one frame of default.
   const [layout, setLayoutState] = useState<LayoutId>("magazine");
   const [theme, setThemeState] = useState<ThemeId>("dark");
+  const [density, setDensityState] = useState<DensityId>("comfortable");
 
   useEffect(() => {
     setLayoutState(readOr(LAYOUT_KEY, LAYOUTS, "magazine"));
     setThemeState(readOr(THEME_KEY, THEMES, "dark"));
+    setDensityState(readOr(DENSITY_KEY, DENSITIES, "comfortable"));
   }, []);
 
   // The theme lives on <html data-theme>, not on any React subtree, so the
@@ -100,6 +113,14 @@ export function useLayoutMode(): {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Density lives on <html data-density> too: globals.css re-scales Tailwind
+  // v4's --spacing variable under that scope, so every gap/padding utility
+  // in the app compacts together with zero class churn (same trick as the
+  // theme palette remap).
+  useEffect(() => {
+    document.documentElement.dataset.density = density;
+  }, [density]);
 
   const setLayout = useCallback((id: LayoutId) => {
     setLayoutState(id);
@@ -111,5 +132,10 @@ export function useLayoutMode(): {
     write(THEME_KEY, id);
   }, []);
 
-  return { layout, theme, setLayout, setTheme };
+  const setDensity = useCallback((id: DensityId) => {
+    setDensityState(id);
+    write(DENSITY_KEY, id);
+  }, []);
+
+  return { layout, theme, density, setLayout, setTheme, setDensity };
 }

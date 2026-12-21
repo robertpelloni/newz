@@ -57,7 +57,7 @@ Run the unified offline distribution build script from the repository root:
 This script:
 - Verifies PWA manifest prerequisites (`frontend/public/manifest.json`, `sw.js`, and 192/512 icon assets).
 - Compiles the Next.js production bundle.
-- Runs the PWA compliance test suite to ensure service worker cache buckets (`omnifeed-api-v2` and static caches) are valid.
+- Runs the PWA compliance test suite to ensure service worker cache buckets (`omnifeed-api-v3` and static caches) are valid.
 
 ### 2. Native Desktop Shell (Tauri v2)
 To compile or run the native desktop shell embedding the frontend:

@@ -202,18 +202,31 @@ heartbeat telemetry.
 - [ ] **P1: Backup/restore runbook + one-click snapshot** - documented
   and scripted PostgreSQL dump/restore, verified against a fresh install
   (critique: self-hosted setups lack automated backups; disk-full or a
-  killed write currently has no recovery path).
+  killed write currently has no recovery path; drafted 2026-12-13/14:
+  `docs/BACKUP_RESTORE.md` sections 1-3 procedures + section 4 one-click
+  OPEN + live boxes plus `scripts/backup_snapshot.py` plus
+  `scripts/test_backup_snapshot.py` 4 invariants — live pytest +
+  runbook sections 1-3 pass still open, do NOT tick until green).
 
 - [ ] **P2: Migration idempotency & startup gating test** - verify
   Alembic migrations run with locking before the API accepts traffic and
   test a real version-skipped upgrade (e.g. v1.0.29 -> future) against
-  sample data. Desktop users upgrade across multiple versions.
+  sample data. Desktop users upgrade across multiple versions
+  (drafted 2026-12-13/14: `docs/MIGRATION_IDEMPOTENCY.md` one-rule doc
+  plus `scripts/test_migration_idempotency.py` 5 invariants — live pytest +
+  version-skipped upgrade pass still open, do NOT tick until green).
 
 - [ ] **P2: Single written sync rule for client storage** - one doc +
   invariant tests covering localStorage/IndexedDB/server reconciliation
   under WS out-of-order events, reconnect-after-sleep, and local mutation
-  conflicts (critique: split source-of-truth hazard).
+  conflicts (critique: split source-of-truth hazard; drafted 2026-12-13/14:
+  `docs/CLIENT_STORAGE_SYNC.md` extended version with Appendices A/B/C plus
+  gaps 1-7 and `scripts/test_client_storage_sync.py` 6 invariants — live
+  pytest + reconnect/out-of-order pass still open, do NOT tick until green).
 
 - [ ] **P2: Adversarial ingestion failure tests** - dead feeds, malformed
   XML, rate-limit responses, DB disconnect mid-pipeline, clock skew
-  dedup (unique constraints on external IDs already exist? verify).
+  dedup (verified: NO unique constraints on external IDs — `backend/models.py` has zero `unique` hits; dedup key is the title string, see `docs/ADVERSARIAL_INGESTION_TESTS.md` lines 33-36; drafted 2026-12-13/14:
+  `docs/ADVERSARIAL_INGESTION_TESTS.md` adversary rules plus
+  `scripts/test_ingestion_failures.py` 8 invariants — live pytest +
+  fault-injection pass still open, do NOT tick until green).

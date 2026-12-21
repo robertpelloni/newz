@@ -6,6 +6,7 @@ __pycache__/
 *.sqlite
 
 *.log
+backups/
 *.png
 !frontend/public/*.png
 !frontend/src-tauri/icons/*.png

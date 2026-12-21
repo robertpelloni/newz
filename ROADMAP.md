@@ -2,14 +2,21 @@
 
 ## Competitive Parity Program (directive 2026-12-09, see docs/COMPETITIVE_PARITY.md)
 
-- [ ] P0: `displayMode` foundation - persisted "parity" (default) / "advanced"
+- [x] P0: `displayMode` foundation - persisted "parity" (default) / "advanced"
   toggle + feature registry so every beyond-parity capability is hidden by
   default and revealed by one switch, on every surface incl. whitelabel.
-- [ ] P1: parity shell (sidebar + Today + folder tree w/ unread counts +
+  (shipped v1.0.32; see CHANGELOG [1.0.32]).
+- [x] P1: parity shell (sidebar + Today + folder tree w/ unread counts +
   Read Later) matching Feedly/Inoreader element-for-element.
-- [ ] P1: layout switcher (List/Magazine/Cards + density + 4 themes).
-- [ ] P2: keyboard parity (J/K, F, M, R, Shift+1/2, ? overlay) with our
+  (shipped v1.0.33 + v1.0.38 folder tree/unread counts; see CHANGELOG
+  [1.0.33]/[1.0.38]).
+- [x] P1: layout switcher (List/Magazine/Cards + density + 4 themes).
+  (List/Magazine/Cards + 4 themes shipped v1.0.36; density
+  Comfortable/Compact shipped v1.0.40 - eslint/tsc/build green plus a
+  CDP light-probe pass with zero console errors and zero failed requests.)
+- [x] P2: keyboard parity (J/K, F, M, R, Shift+1/2, ? overlay) with our
   extras (hotkeys, firehose keys) hidden in advanced mode.
+  (shipped v1.0.37; see CHANGELOG [1.0.37]).
 - [ ] P2: variant program harness - same parity element, multiple
   implementations (three-pane / magazine / focus-list) with task-timing
   telemetry to converge on the most efficient layout.
@@ -18,7 +25,7 @@
 ## Milestone 1: Zero-Dependency Core & High-Density UI (Completed - v0.2.0)
 - [x] Dual-mode database layer (automatic SQLite local fallback + PostgreSQL production support).
 - [x] Consolidated ultra-dense single-page dashboard architecture with category filtering and keyword search.
-- [x] Multi-source ingestion pipeline: Google News, Yahoo News, Hacker News, Reddit JSON, MSN News.
+- [x] Multi-source ingestion pipeline: Google News, Yahoo News, Hacker News, Reddit JSON, Fox News.
 - [x] Token-based Jaccard topic clustering and sentiment/controversy scoring engine.
 - [x] Cross-platform system tray & server lifecycle manager CLI (`scripts/system_tray.py`).
 - [x] Interactive deep-dive modal showing cross-source articles, social comments, and hashtag word clouds.

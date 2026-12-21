@@ -16,6 +16,7 @@
 import { Dispatch, SetStateAction, useState } from "react";
 import { API_BASE } from "../utils/apiBase";
 import { saveSyncQueueToIndexedDB } from "../utils/offlineStore";
+import type { SyncQueueAction } from "../utils/offlineStore";
 
 export interface UseSystemControlsOpts {
   isOffline: boolean;
@@ -47,7 +48,10 @@ export function useSystemControls(opts: UseSystemControlsOpts): UseSystemControl
   // a sync_feeds action replays once connectivity returns (dedupe is NOT
   // applied here — each press is an intentional re-sync request).
   const queueOfflineSync = async () => {
-    const queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+    // Trust boundary: poisoned queue mirror degrades to empty (this path has
+    // no outer try/catch, so an unguarded push would throw to the caller).
+    const parsedQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+    const queue: Array<SyncQueueAction> = Array.isArray(parsedQueue) ? parsedQueue : [];
     queue.push({ type: "sync_feeds", timestamp: new Date().toISOString() });
     localStorage.setItem("omnifeed_sync_queue", JSON.stringify(queue));
     await saveSyncQueueToIndexedDB(queue);

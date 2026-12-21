@@ -1,5 +1,73 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (v1.0.40 - density shipped + ingestion P0 fixed, 2026-12-21)
+
+Loop 29m cycle, shell-capable. Shipped v1.0.40: density Comfortable/Compact
+(parity line 54) plus a P0 product fix - `topics.embedding_vector` was NOT NULL
+on fresh `create_all` DBs (v1.0.6 Mapped[] migration missed the Optional; the
+alembic initial schema says nullable=True and nothing ever sets the column),
+so every new-topic insert failed and firehose/pipeline returned HTTP 200 with
+error bodies. One-word model fix; Postgres needs no migration. Proof:
+backend pytest 34/34, QA API sweep 19/19 with live success bodies, CDP light
+probe zero console errors / zero failed requests, UI pipeline cycles grew the
+DB 254 -> 295 topics. Also fixed the stale `test_feed_source_health_ping`
+assertion (accepts `idle`). No pushes/deploys/sends beyond the versioned
+commit below; Muse.ai second leg still blocked (no newz lane - needs Robert);
+TODO P1/P2 backlog (backup, migration idempotency, storage sync, adversarial)
+still OPEN, drafts untouched, do NOT tick. `:8000` foreign squatter seen at
+cycle start (tray left it alone); it exited on its own and the backend now
+serves normally. Full `qa_cdp_audit.py` click-sweep does NOT fit a 5-minute
+tool timeout (it fires real multi-minute pipeline cycles per click and its
+report only writes at the end); the light probe above is the repeatable
+substitute until the sweep learns per-control budgets.
+
+## Session Summary (v1.0.32-v1.0.40 WIP - Competitive Parity Program, 2026-12-09)
+
+Parity program shipped v1.0.32-v1.0.39 per CHANGELOG (read, not re-run this cycle): P0 displayMode foundation with parity/advanced registry defaulting to parity (v1.0.32); P1 parity rail with ParitySidebar, global folder facets, per-feed source_id filter, expandable folder tree with exact unread counts via exclude_read_ids (v1.0.33/v1.0.34/v1.0.38); P2 layout switcher List/Magazine/Cards plus four themes via useLayoutMode and data-theme remap (v1.0.36); P3 full keymap with useReadState, mark-all-read over the shared visibleTopics memo, unread-only filter, m toggle (v1.0.37/v1.0.39). Hardening carried: API_BASE pinned to 127.0.0.1:8000, trust-boundary guards on feed-source state, identity-aware tray probes, :3001 posture while :3000 is contested with workspace/dao Express (CHANGELOG [1.0.34]/[1.0.36]).
+
+Density v1.0.40 WIP state (read-back VERIFIED this cycle): layoutMode.ts owns density/setDensity with omnifeed.density persistence and html data-density; LayoutSwitcher requires density/setDensity and renders the Comfortable/Compact segment; page.tsx line 97 destructures density/setDensity from useLayoutMode and line 1124 passes all six props to LayoutSwitcher. eslint plus tsc plus build NOT re-run (no shell); v1.0.40 commit WITHHELD (no commit asked for). Open: live verification (tray start, backend pytest, QA API sweep, CDP audit), TODO four-item backlog, :3000 ownership, Muse.ai lane name.
+
+## Correction (2026-12-14, shell-down — read-back VERIFIED, no execution)
+
+The DISCREPANCY note below (lines 28-32: "the file on disk is the short
+76-line original") is STALE pre-§22. Workspace report §§22-24 reconciled
+and verified the material: `docs/CLIENT_STORAGE_SYNC.md` on disk is the
+extended version (Appendices A/B/C, gaps 1-7). Gap 6 (`useTopicDetail`
+live `res.ok` path) was OPEN at the time of writing and is FIXED-
+UNVERIFIED since workspace report §29 (guard enforced lines 92-93,
+fallback lines 99-122); gap 7 (sync-queue mirror guards) is likewise
+FIXED-UNVERIFIED. Do NOT re-do the merge; do NOT tick TODO P2
+(nothing has a green run — correct as unchecked).
+
+## Session Summary (2026-12-13 backlog-doc slices, shell-down — all UNEXECUTED)
+
+Follow-up to the v1.0.32-v1.0.40 entry above. No shell was available
+(`muse.powershell` fails `windows_elevated setup_required`), so everything
+below is DRAFTED from file reads, read-back VERIFIED, never executed. TODO
+P1: `scripts/backup_snapshot.py` (pg_dump -Fc via compose `db` + SQLite copy
+into gitignored `./backups/`, tray --stop/--start around both) plus a
+same-day-overwrite timestamp fix (`%Y-%m-%d-%H%M%S`); runbook live box still
+open. TODO P2 sync rule: `docs/CLIENT_STORAGE_SYNC.md` (one rule + authority
+ranking) with `scripts/test_client_storage_sync.py` (6 invariants);
+`useBookmarks` mount-restore trust-boundary guards (ids numeric-array,
+annotations plain-object); page.tsx `pipeline_completed` WS prepend now
+carries the same All/empty-search guard as sync/firehose (staged, needs
+tsc/build). TODO P2 migration: `docs/MIGRATION_IDEMPOTENCY.md` (alembic owns
+Postgres, create_all is dev/SQLite convenience, 4 open gaps, 5-step live
+pass) + `scripts/test_migration_idempotency.py` (5 invariants). TODO P2 adversarial:
+`docs/ADVERSARIAL_INGESTION_TESTS.md` (per-adversary rules incl. NO
+external-ID unique constraints, 6-step fault-injection pass) + `scripts/test_ingestion_failures.py`
+(8 invariants, supersedes the 11-invariant `test_adversarial_ingestion.py` pointer stub;
+the `route_fetch(200, None, [])` fix was on that superseded file).
+ROADMAP: MSN→Fox + green-build accuracy fix. Correction: the DISCREPANCY
+note formerly here (short 76-line original, reconcile before ticking) is
+STALE pre-§22 — §§22-24 reconciled the material as Appendices A/B/C
+(gaps 1-7, gap 4 OPEN cross-tab by design, rest FIXED/FIXED-UNVERIFIED)
+and §29-§30 verified the guards; do NOT re-do the merge. Do NOT tick
+TODO P2 (nothing has a green run). No version bump, no commit (WITHHELD), no
+pushes/deploys/sends. Live work still open: 4 test files + 4 live passes +
+backend pytest + QA sweep + CDP audit + eslint/tsc/build.
+
 ## Session Summary (v1.0.11 - Tauri Desktop Build Unblocked)
 Seventh cycle; the desktop shell builds for the first time. THREE stacked
 root causes, worth remembering as a pattern:
@@ -128,12 +196,13 @@ Third autonomous cycle; shipped the v1.0.6 TODO P2s:
 
 ## Active Runtime Environment:
 
-- **Current Version**: v1.0.7 (`VERSION.md`, mirrored in `frontend/src-tauri/tauri.conf.json` + `Cargo.toml`).
+- **Current Version**: v1.0.39 (`VERSION.md`, mirrored in `frontend/src-tauri/tauri.conf.json` + `Cargo.toml`); density option (Comfortable/Compact, v1.0.40 WIP) staged uncommitted in the working tree; eslint/tsc/build NOT re-run since the §§10-12 staged edits (no shell).
 
 - **Git Branch**: `main`.
 
 - **Local runtime**: FastAPI `http://127.0.0.1:8000` (uvicorn, BelowNormal) +
-  Next.js production `http://127.0.0.1:3000` (`next start`, BelowNormal).
+  Next.js production `http://127.0.0.1:3001` (`next start`, BelowNormal;
+  :3000 default contested with `workspace/dao` Express — see MEMORY.md:37).
   Logs in `logs/`. Only these two process chains belong to this project.
 
 ## Next Steps for Successor Models:

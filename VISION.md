@@ -4,7 +4,7 @@ Omnifeed is designed as the ultimate autonomous intelligence command center — 
 
 ## Core Foundational Tenets
 1. **Multi-Source Correlated Reality**:
-   No single wire service, aggregator, or platform owns the narrative. Omnifeed continuously correlates breaking developments across mainstream wires (Google News, Yahoo News, MSN, Fox), community link aggregators (Reddit, Hacker News, Lobsters), and decentralized micro-commentary streams (Bluesky AT Protocol, Mastodon Fediverse).
+   No single wire service, aggregator, or platform owns the narrative. Omnifeed continuously correlates breaking developments across mainstream wires (Google News, Yahoo News, Fox), community link aggregators (Reddit, Hacker News, Lobsters), and decentralized micro-commentary streams (Bluesky AT Protocol, Mastodon Fediverse).
 
 2. **Unsupervised Clustering & Story Provenance**:
    Incoming news items are normalized, stripped of noise, and grouped using high-precision similarity metrics (Jaccard token clustering and semantic embeddings). Each topic maintains an immutable chronological narrative timeline showing how the story evolved across sources.

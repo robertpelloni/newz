@@ -53,7 +53,12 @@ export function useBookmarks(opts: {
     try {
       const saved = localStorage.getItem("omnifeed_bookmarks");
       if (saved) {
-        setBookmarkedIds(JSON.parse(saved));
+        // Trust boundary (§1 sync rule): only a numeric array enters state;
+        // a poisoned entry degrades to empty, mirroring the sources path.
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          setBookmarkedIds(parsed.filter((v): v is number => typeof v === "number"));
+        }
       } else {
         getBookmarksFromIndexedDB().then((ids) => {
           if (ids && ids.length > 0) {
@@ -69,7 +74,13 @@ export function useBookmarks(opts: {
       const savedNotes = localStorage.getItem("omnifeed_bookmark_annotations");
       if (savedNotes) {
         try {
-          setBookmarkAnnotations(JSON.parse(savedNotes));
+          // Trust boundary (§1 sync rule): only a plain object enters
+          // state; a poisoned entry degrades to empty, mirroring the
+          // bookmarks path above.
+          const parsedNotes: unknown = JSON.parse(savedNotes);
+          if (parsedNotes && typeof parsedNotes === "object" && !Array.isArray(parsedNotes)) {
+            setBookmarkAnnotations(parsedNotes as Record<number, BookmarkAnnotation>);
+          }
         } catch (_) { /* corrupt cache entry is dropped and rebuilt from IndexedDB on next load rather than crashing mount */ }
       } else {
         getBookmarkAnnotationsFromIndexedDB().then((notes) => {

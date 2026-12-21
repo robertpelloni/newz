@@ -68,6 +68,16 @@ export interface UseTopicDetailResult {
   summarize: () => Promise<void>;
 }
 
+// Trust boundary (same posture as useBookmarks/useReadState/useFeedSources):
+// a cached deep-dive entry only enters state when it parses to a plain
+// object carrying a topic object. Poisoned mirrors ("x", [], {}, null)
+// degrade to the IndexedDB fallback, never to a modal-body crash.
+function isTopicDetailLike(v: unknown): v is TopicDetail {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const topic = (v as { topic?: unknown }).topic;
+  return !!topic && typeof topic === "object" && !Array.isArray(topic);
+}
+
 
 
 export function useTopicDetail(): UseTopicDetailResult {
@@ -79,17 +89,53 @@ export function useTopicDetail(): UseTopicDetailResult {
     try {
       const res = await fetch(`${API_BASE}/api/topics/${id}`);
       if (res.ok) {
-        const detailData = await res.json();
-        setTopicDetail(detailData);
-        try {
-          localStorage.setItem(`omnifeed_topic_detail_${id}`, JSON.stringify(detailData));
-          await saveTopicDetailToIndexedDB(id, detailData);
-        } catch (_) { /* topic detail cache mirror for offline deep-dives; IndexedDB save below is the durable copy */ }
+        const detailData: unknown = await res.json();
+        if (isTopicDetailLike(detailData)) {
+          setTopicDetail(detailData);
+          try {
+            localStorage.setItem(`omnifeed_topic_detail_${id}`, JSON.stringify(detailData));
+            await saveTopicDetailToIndexedDB(id, detailData);
+          } catch (_) { /* topic detail cache mirror for offline deep-dives; IndexedDB save below is the durable copy */ }
+        } else {
+          // Trust boundary (gap 6): live payload failed the shape check,
+          // so degrade to the durable cache instead of state (same
+          // fallback as the non-OK path; own-backend trust does not
+          // cover a hijacked :8000 foreign-port response).
+          const cachedDetail = localStorage.getItem(`omnifeed_topic_detail_${id}`);
+          if (cachedDetail) {
+            try {
+              const parsed: unknown = JSON.parse(cachedDetail);
+              if (isTopicDetailLike(parsed)) {
+                setTopicDetail(parsed);
+              } else {
+                const idbDetail = await getTopicDetailFromIndexedDB(id);
+                if (idbDetail) setTopicDetail(idbDetail);
+              }
+            } catch {
+              const idbDetail = await getTopicDetailFromIndexedDB(id);
+              if (idbDetail) setTopicDetail(idbDetail);
+            }
+          } else {
+            const idbDetail = await getTopicDetailFromIndexedDB(id);
+            if (idbDetail) setTopicDetail(idbDetail);
+          }
+        }
       } else {
         // Fall back to localStorage or IndexedDB cache if network request fails
         const cachedDetail = localStorage.getItem(`omnifeed_topic_detail_${id}`);
         if (cachedDetail) {
-          setTopicDetail(JSON.parse(cachedDetail));
+          try {
+            const parsed: unknown = JSON.parse(cachedDetail);
+            if (isTopicDetailLike(parsed)) {
+              setTopicDetail(parsed);
+            } else {
+              const idbDetail = await getTopicDetailFromIndexedDB(id);
+              if (idbDetail) setTopicDetail(idbDetail);
+            }
+          } catch {
+            const idbDetail = await getTopicDetailFromIndexedDB(id);
+            if (idbDetail) setTopicDetail(idbDetail);
+          }
         } else {
           const idbDetail = await getTopicDetailFromIndexedDB(id);
           if (idbDetail) setTopicDetail(idbDetail);
@@ -101,7 +147,13 @@ export function useTopicDetail(): UseTopicDetailResult {
       try {
         const cachedDetail = localStorage.getItem(`omnifeed_topic_detail_${id}`);
         if (cachedDetail) {
-          setTopicDetail(JSON.parse(cachedDetail));
+          const parsed: unknown = JSON.parse(cachedDetail);
+          if (isTopicDetailLike(parsed)) {
+            setTopicDetail(parsed);
+          } else {
+            const idbDetail = await getTopicDetailFromIndexedDB(id);
+            if (idbDetail) setTopicDetail(idbDetail);
+          }
         } else {
           const idbDetail = await getTopicDetailFromIndexedDB(id);
           if (idbDetail) setTopicDetail(idbDetail);

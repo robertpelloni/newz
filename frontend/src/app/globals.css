@@ -83,3 +83,14 @@ body {
   --color-cyan-400: #ffd60a;
   --color-cyan-300: #ffe566;
 }
+
+/* ── v1.0.40 density ────────────────────────────────────────────────────────
+   Tailwind v4 derives every spacing utility (gap-4, p-2.5, ...) from the
+   --spacing custom property, so one override under [data-density] compacts
+   the whole app's rhythm with zero class churn - the same trick as the theme
+   palette remap above. 0.25rem -> 0.2rem = 80% density; type scale is
+   deliberately untouched (competitor density toggles change spacing/rows,
+   not font sizes). */
+[data-density="compact"] {
+  --spacing: 0.2rem;
+}

@@ -91,9 +91,10 @@ export default function Dashboard() {
   // showFeature() gates every beyond-parity control below so the default UI
   // matches competing feed readers element-for-element.
   const { mode: displayMode, setMode: setDisplayMode, showFeature } = useDisplayMode();
-  // Layout/theme pair (v1.0.36): the hook owns persistence and paints
-  // <html data-theme>; the switcher below only dispatches ids.
-  const { layout, theme, setLayout, setTheme } = useLayoutMode();
+  // Layout/theme/density trio (v1.0.36 + v1.0.40 density): the hook owns
+  // persistence and paints <html data-theme>/<html data-density>; the
+  // switcher below only dispatches ids.
+  const { layout, theme, density, setLayout, setTheme, setDensity } = useLayoutMode();
   // Read-state tracking (v1.0.37): competitor-grade "mark read" triage -
   // persisted set, dimmed read cards, driven by the m key and card UI.
   const { readIds, markRead, markUnread, markReadMany } = useReadState();
@@ -597,8 +598,10 @@ export default function Dashboard() {
               }
               if (Array.isArray(payload.recent_topics) && payload.recent_topics.length > 0) {
                 saveTopicsToIndexedDB(payload.recent_topics).catch(() => { /* SAFETY: best-effort offline mirror of an already-rendered payload; a failed write just leaves the cache stale until the next sync */ });
+                // Same off-filter guard as the sync/firehose path below: only
+                // prepend live rows into the unfiltered first page.
                 setTopics((prevTopics) => {
-                  if (page === 1) {
+                  if (page === 1 && activeCategory === "All" && !searchQuery.trim()) {
                     const existingIds = new Set(prevTopics.map((t) => t.id));
                     const fresh = payload.recent_topics.filter((t: Topic) => !existingIds.has(t.id));
                     return [...fresh, ...prevTopics].slice(0, pageSize);
@@ -1118,7 +1121,7 @@ export default function Dashboard() {
 
           {/* View layout + theme switcher (v1.0.36). Parity-tier: every major
               competitor surfaces List/Magazine/Cards + themes in the toolbar. */}
-          <LayoutSwitcher layout={layout} theme={theme} setLayout={setLayout} setTheme={setTheme} />
+          <LayoutSwitcher layout={layout} theme={theme} density={density} setLayout={setLayout} setTheme={setTheme} setDensity={setDensity} />
 
           {/* OLED Contrast Switch */}
           <button

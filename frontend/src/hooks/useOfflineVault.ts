@@ -122,7 +122,9 @@ export function useOfflineVault(deps: OfflineVaultDeps) {
       const bookmarksToSave = idbBookmarks.length > 0 ? idbBookmarks : deps.bookmarkedIds;
       const sourcesToSave = idbSources.length > 0 ? idbSources : deps.feedSources;
       const notesList = Object.values(idbNotes).length > 0 ? Object.values(idbNotes) : Object.values(deps.bookmarkAnnotations);
-      const queueToSave = idbQueue.length > 0 ? idbQueue : JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      // Trust boundary: poisoned queue mirror degrades to empty in the export.
+      const parsedExportQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      const queueToSave = idbQueue.length > 0 ? idbQueue : (Array.isArray(parsedExportQueue) ? parsedExportQueue : []);
       const blob = new Blob(
         [
           JSON.stringify(
@@ -160,7 +162,11 @@ export function useOfflineVault(deps: OfflineVaultDeps) {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = JSON.parse(text);
+      const parsed: any = JSON.parse(text);
+      // Trust boundary: a vault file that parses to null/a string/an array
+      // is malformed — fail closed to the import alert instead of crashing
+      // on property access below.
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Malformed vault JSON");
       const result = await importOfflineVault(parsed);
       deps.fetchTopics();
       if (Array.isArray(parsed.bookmarks) && parsed.bookmarks.length > 0) {

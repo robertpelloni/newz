@@ -193,7 +193,7 @@ def test_feed_source_health_ping():
     data = ping_res.json()
     assert data["id"] == source_id
     assert "status" in data
-    assert data["status"] in ["healthy", "degraded", "unreachable"]
+    assert data["status"] in ["healthy", "degraded", "unreachable", "idle"]
     assert "latency_ms" in data
     assert isinstance(data["latency_ms"], float)
 

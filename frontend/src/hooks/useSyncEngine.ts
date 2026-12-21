@@ -88,7 +88,10 @@ export function useSyncEngine(opts: {
    */
   const checkSyncQueue = async () => {
     try {
-      let queue = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      // Trust boundary: a poisoned queue mirror (valid JSON, wrong shape)
+      // degrades to empty instead of breaking the badge count.
+      const parsedQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      let queue: Array<SyncQueueAction> = Array.isArray(parsedQueue) ? parsedQueue : [];
       if (queue.length === 0) {
         const idbQueue = await getSyncQueueFromIndexedDB();
         if (idbQueue.length > 0) {
@@ -112,7 +115,8 @@ export function useSyncEngine(opts: {
   const replayOfflineQueue = async () => {
     setIsOffline(false);
     try {
-      let queue: Array<SyncQueueAction> = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      const parsedReplayQueue: unknown = JSON.parse(localStorage.getItem("omnifeed_sync_queue") || "[]");
+      let queue: Array<SyncQueueAction> = Array.isArray(parsedReplayQueue) ? parsedReplayQueue : [];
       if (queue.length === 0) {
         const idbQueue = await getSyncQueueFromIndexedDB();
         if (idbQueue.length > 0) {

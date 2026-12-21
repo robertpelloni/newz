@@ -2,6 +2,17 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.40] - 2026-12-21
+
+### Added (Parity Program: density switch, parity line 54)
+
+- **Comfortable/Compact density**: third `LayoutSwitcher` segment + `density` in `useLayoutMode` (persisted `omnifeed.density`, fail-closed to Comfortable) + `[data-density]` rescale of Tailwind v4 `--spacing` in `globals.css` - the whole app compacts with zero class churn. Verified live via Edge CDP light probe: toggle clicks, `data-density` flips, persistence across reload, zero console errors, zero failed requests. eslint/tsc/build green.
+
+### Fixed (P0: ingestion silently broken on fresh installs since v1.0.6)
+
+- **`topics.embedding_vector` NOT NULL regression**: the v1.0.6 SQLAlchemy `Mapped[]` typing migration left this column as bare `Mapped[Any]` (NOT NULL DDL on fresh `create_all` databases) although the initial-schema migration declares it `nullable=True` and the file's own NOTE mandates `Optional[]` for every non-PK field. Nothing in the codebase ever sets the column (no embedding model in the pipeline), so EVERY new-topic insert failed with `IntegrityError` - `POST /api/firehose/simulate` and `POST /api/sync/pipeline` returned HTTP 200 with `{"status":"error"}` bodies and no broadcast, which also hung the WS broadcast test forever on `receive_json()`. Fixed to `Mapped[Optional[Any]]` (one word; Postgres needs no migration - its DDL was already nullable). Verified: backend suite 34/34 green, QA API sweep 19/19 with live `success` bodies, UI-triggered pipeline cycles grew the DB 254 -> 295 topics.
+- **`test_feed_source_health_ping` stale assertion**: now accepts `"idle"` alongside healthy/degraded/unreachable, matching the idle contract in `probe_single_source`, the bulk ping test, and the v1.0.6 seed data (first seed row is the URL-less Bluesky Jetstream listener).
+
 ## [1.0.39] - 2026-12-09
 
 ### Added (Parity Program P2: the triage pair)
