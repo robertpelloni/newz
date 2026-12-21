@@ -1,5 +1,9 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (2026-12-21 loop 29m continued — fresh-build badge fix + full re-verify, v1.0.41)
+
+No source changes (code already correct); the running bundle was stale (badge v1.0.40, chunk page-2dc67509927ea6fd). Rebuilt frontend (next build exit 0, below-normal), cycled the tray-owned Next listener by PID-ownership check, now serving v1.0.41 badge with fresh chunk page-70e4a9ea2f0baf02. Re-verified: backend pytest 35/35, eslint 0, tsc 0, backup 4/4, client-storage-sync 6/6, migration-idempotency 5/5, QA API sweep 19/19 0 non-2xx (DB 539->542 articles, 320->321 topics via labeled sweep runs), backend healthy v1.0.41 + frontend Omnifeed HTML identity-verified on :3000. CDP :9222 reachable (no Muse.ai/Omnifeed lane — sweep still parked for Robert's lane choice); WS exception-channel re-probe and full click-sweep not run (clicks fire real ~44s pipeline cycles). Secrets placeholders only. Tree clean except untracked user fleet files (left alone).
+
 ## Session Summary (2026-12-21 loop 29m — P0 hydration fix + green gates, v1.0.41)
 
 Shell recovered via escalated route (early `windows_elevated setup_required` cleared; `require_escalated` probes green thereafter). Git: `main...origin/main` in sync, no submodules output; 3 prior-pass doc edits (HANDOFF/ROADMAP/TODO +24) kept; ~60 untracked fleet-*/section-*/report files left alone (user property, not ours).
