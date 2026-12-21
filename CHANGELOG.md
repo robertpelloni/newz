@@ -2,6 +2,36 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.41] - 2026-12-21
+
+### Fixed (P0: React hydration error #418 on every load with persisted sidebar prefs)
+
+- **ParitySidebar read localStorage during render**: `collapsed` and
+  `expandedFolders` used `useState(() => localStorage...)` lazy initializers.
+  The server prerender has no localStorage (defaults), the client hydrates
+  with persisted values (this profile: collapsed=1, layout=cards,
+  theme=contrast, density=compact, mode=advanced) - every load with
+  non-default rail prefs threw `Minified React error #418` (uncaught
+  exception, zero console/log/network signal otherwise). Converted both to
+  the hydration-safe default-first + `useEffect` restore pattern already
+  used by `useReadState` / `useLayoutMode` / `useDisplayMode`; verified it
+  was the only render-phase storage read in `frontend/src` (page.tsx,
+  LayoutSwitcher and all hooks read storage in effects/handlers only).
+- Verified: exception probe on the old build reproduced #418 with full
+  component stack; after the fix + rebuild + restart, two exception probes
+  return `[]` and the CDP light probe reports zero console entries, zero log
+  entries, zero failed requests, 0 broken images (85 buttons, 2 inputs,
+  full render). One transient "Uncaught" appeared in the first post-restart
+  probe run only and never reproduced - attributed to the cold-start race
+  seconds after respawn, noted honestly.
+- Backlog invariant files now green (23/23 in 12s): `test_backup_snapshot`
+  (4), `test_migration_idempotency` (5), `test_client_storage_sync` (6),
+  `test_ingestion_failures` (8). TODO boxes stay UNTICKED - the live passes
+  (runbook boxes, version-skipped upgrade, reconnect/out-of-order,
+  fault-injection) are still open per the gates in TODO.md.
+- Also bumped the stale Tauri mirrors (`tauri.conf.json`, `Cargo.toml`
+  1.0.39 -> 1.0.41 alongside VERSION.md).
+
 ## [1.0.40] - 2026-12-21
 
 ### Added (Parity Program: density switch, parity line 54)

@@ -21,6 +21,15 @@
   implementations (three-pane / magazine / focus-list) with task-timing
   telemetry to converge on the most efficient layout.
 - [ ] P3: mobile wrapper parity pass + whitelabel theme-token pipeline.
+- [ ] P3: parity gaps still open per docs/COMPETITIVE_PARITY.md §§3.1-3.2 (read-verified 2026-12-21, shell-down, no ticks changed): Boards/curated collections, Recently Read/smart feeds, reading time + reading progress, Translate (Q) / Tags (T) / Full-content (W), multi-membership folders (categories are single today), Archive + tag library, Inoreader 5-layout switcher (we ship List/Magazine/Cards), mark-all-older-than menu + grouping, per-feed layout memory.
+
+## Gap Extraction 2026-12-21 (read-only, shell-down, no execution)
+- VISION tenet 1 (multi-source reality): VERIFIED present — 30 FastAPI routes (`@app.get/post/websocket` in backend/main.py), Jaccard 0.25 clustering in worker/tasks.py `cluster_and_persist`, firehose simulate + ingestion dead-letter table.
+- VISION tenet 2 (clustering + provenance): VERIFIED present — `timeline_json` / `entities_json` in backend/models.py + `/api/topics/{id}` + `/entities` responses.
+- VISION tenet 3 (zero-fragmentation dashboard): VERIFIED present — single Dashboard in frontend/src/app/page.tsx, ParitySidebar, LayoutSwitcher (3 layouts + 4 themes + Comfortable/Compact density), `displayMode` registry (9 parity + 6 advanced), keyboard parity J/K/F/M/R/Shift+1-2/?.
+- VISION tenet 4 (offline resilience): VERIFIED present — SQLite fallback, PWA manifest/sw, Tauri wrapper, IndexedDB vault hooks.
+- OPEN (draft-only, docs/VARIANT_HARNESS.md, docs/WHITELABEL_TOKENS.md, docs/MOBILE_WRAPPER.md): variant harness, whitelabel token pipeline, mobile drawer parity — contracts drafted 2026-12-14, no live verification, do NOT tick until shell recovers and live passes go green.
+- Secrets locations (placeholders only, no values copied): docker-compose.yml (`POSTGRES_PASSWORD`), deploy_db.sh + backend/alembic.ini (`postgresql://user:password@localhost/omnifeed`), docs/BACKUP_RESTORE.md + docs/MIGRATION_IDEMPOTENCY.md repeat the same placeholder URL.
 
 ## Milestone 1: Zero-Dependency Core & High-Density UI (Completed - v0.2.0)
 - [x] Dual-mode database layer (automatic SQLite local fallback + PostgreSQL production support).

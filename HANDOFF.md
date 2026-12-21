@@ -1,5 +1,23 @@
 # Omnifeed (Newz) - Session Handoff & Architecture Notes
 
+## Session Summary (2026-12-21 loop 29m — P0 hydration fix + green gates, v1.0.41)
+
+Shell recovered via escalated route (early `windows_elevated setup_required` cleared; `require_escalated` probes green thereafter). Git: `main...origin/main` in sync, no submodules output; 3 prior-pass doc edits (HANDOFF/ROADMAP/TODO +24) kept; ~60 untracked fleet-*/section-*/report files left alone (user property, not ours).
+
+Shipped v1.0.41: ParitySidebar hydration #418 root-caused (lazy localStorage initializers vs server prerender; corroborated collapsed=1 in-profile) and fixed to default-first + useEffect restore. Gates green: backend pytest 35/35 (124s), QA API sweep 19 calls 0 non-2xx (DB 295->310 topics via labeled sweep runs), eslint 0, tsc 0, CDP light probe clean (85 buttons/2 inputs, zero console/log/network failures, 0 broken images, fresh page hash 2dc67509927ea6fd verified on disk). Backlog invariant files 23/23 green (12s) - TODO boxes stay UNTICKED (live passes still open). Muse.ai sweep BLOCKED: generic https://muse.ai/ tab only, no Omnifeed lane - needs Robert's lane choice (per prior parking note). Full click-sweep not run (fires real ~44s pipeline cycles per click; light probe is the documented substitute). No pushes/deploys/sends; no secrets touched (placeholders only).
+
+Next: commit + push v1.0.41 (this entry included); then Tier 2 live passes (backup runbook boxes, version-skipped upgrade, reconnect/out-of-order, fault-injection); Muse.ai lane + multi-model debate still needs Robert; :3000 ownership still pending.
+
+## Session Summary (2026-12-21 loop 29m continued — read-only gap extraction, shell-down)
+
+Tier priorities (single project in CWD): Tier 1 core — Omnifeed dashboard + ingestion + API/WS (majority effort when shell returns); Tier 2 supporting — feed health/dead-letter, offline vault/sync, PWA/Tauri packaging; Tier 3 horizon (never starve) — variant harness, mobile wrapper, whitelabel tokens (draft contracts only, baseline slice).
+
+Gap extraction vs VISION.md + COMPETITIVE_PARITY.md (all read-verified, no execution): tenet 1 multi-source + tenet 2 clustering/provenance + tenet 3 single-page dashboard + tenet 4 offline fallback all PRESENT (30 routes, Jaccard 0.25, timeline/entities JSON, ParitySidebar/LayoutSwitcher/displayMode 9+6, keyboard parity, SQLite/PWA/Tauri/IndexedDB). Open parity gaps proposed in TODO (NOT started, needs Robert scope): Boards, Recently Read, Archive/tags, multi-membership folders, reading time/progress, Translate/Tags/Full-content, 5-layout vs our 3, mark-all-older-than + grouping, per-feed layout memory. ROADMAP P2/P3 boxes (variant, mobile, whitelabel) stay OPEN — draft docs only, no live pass.
+
+Secrets locations (placeholders only, values never copied): docker-compose.yml POSTGRES_PASSWORD, deploy_db.sh + backend/alembic.ini + docs/BACKUP_RESTORE.md + docs/MIGRATION_IDEMPOTENCY.md placeholder `postgresql://user:password@localhost/omnifeed`.
+
+Blocked legs (shell sandbox `windows_elevated setup_required`): no git fetch/pull/submodules, no builds/tests, no Edge CDP :9222, no Muse.ai sweep, no commit/push/deploy. Doc edits in this entry (ROADMAP/TODO/HANDOFF) are uncommitted. Next: rerun shell-gated legs on recovery, then live-verify the four TODO backlog items before ticking anything.
+
 ## Session Summary (v1.0.40 - density shipped + ingestion P0 fixed, 2026-12-21)
 
 Loop 29m cycle, shell-capable. Shipped v1.0.40: density Comfortable/Compact

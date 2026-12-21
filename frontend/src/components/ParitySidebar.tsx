@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 // ---------------------------------------------------------------------------
 // ParitySidebar (v1.0.33) - the competitor-familiar navigation rail.
@@ -77,13 +77,19 @@ export function ParitySidebar({
   onManageFeeds,
 }: ParitySidebarProps) {
   // Collapse is remembered across sessions like every competitor's rail.
-  const [collapsed, setCollapsed] = useState<boolean>(() => {
+  // Hydration-safe: expanded on first paint, restored after mount. A lazy
+  // localStorage initializer would diverge from the server prerender (which
+  // has no localStorage) and throw React hydration error #418 - the same
+  // posture as useReadState / useLayoutMode / useDisplayMode.
+  const [collapsed, setCollapsed] = useState<boolean>(false);
+
+  useEffect(() => {
     try {
-      return localStorage.getItem(STORAGE_KEY) === "1";
+      if (localStorage.getItem(STORAGE_KEY) === "1") setCollapsed(true);
     } catch {
-      return false;
+      // Best-effort restore; the rail stays expanded for this session.
     }
-  });
+  }, []);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -101,15 +107,21 @@ export function ParitySidebar({
   // trees). Persisted so the tree reopens where you left it; fail-closed to
   // {} on a corrupt entry (v1.0.36 trust-boundary posture).
   const TREE_KEY = "omnifeed.sidebar_tree_expanded";
-  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>(() => {
+  // Hydration-safe (see collapsed above): nothing expanded on first paint,
+  // persisted expansion restored after mount.
+  const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
     try {
       const raw = localStorage.getItem(TREE_KEY);
       const parsed = raw ? JSON.parse(raw) : null;
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        setExpandedFolders(parsed as Record<string, boolean>);
+      }
     } catch {
-      return {};
+      // Corrupt entry degrades to nothing expanded (v1.0.36 trust-boundary posture).
     }
-  });
+  }, []);
   const toggleFolder = (category: string) => {
     setExpandedFolders((prev) => {
       const next = { ...prev, [category]: !prev[category] };

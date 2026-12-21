@@ -230,3 +230,8 @@ heartbeat telemetry.
   `docs/ADVERSARIAL_INGESTION_TESTS.md` adversary rules plus
   `scripts/test_ingestion_failures.py` 8 invariants — live pytest +
   fault-injection pass still open, do NOT tick until green).
+
+## Gap Extraction 2026-12-21 (read-only, shell-down — proposed, NOT started)
+- [ ] **P2 proposal: parity triage gaps** - Boards/curated collections, Recently Read/smart feeds, Archive + tag library, multi-membership folders (categories are single today). Source: docs/COMPETITIVE_PARITY.md §§3.1-3.2; frontend/src has zero hits for Boards/Recently-Read/Archive/multi-membership (read-verified). Needs Robert's scope call before build.
+- [ ] **P2 proposal: reading ergonomics gaps** - reading time, reading progress/continue-reading, Translate (Q), Tags (T), Full-content (W), mark-all-older-than menu + grouping, per-feed layout memory. Source: same parity §§3.1-3.2; we ship 3 layouts (List/Magazine/Cards) vs Inoreader's 5. Needs Robert's scope call before build.
+- Tier priorities recorded in HANDOFF.md 2026-12-21 entry (Tier 1 core / Tier 2 supporting / Tier 3 horizon). Secrets locations also recorded there; placeholders only, vault move only if they ever become real.
