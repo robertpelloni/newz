@@ -1,5 +1,25 @@
 # Granular TODO & Immediate Engineering Backlog
 
+## Tier 3 baseline + per-surface displayMode 2026-12-22 (shell-free, PROPOSED, NOT started, no ticks, VERSION 1.0.42)
+
+- [ ] **Tier 3 baseline (verified drafts, UNEXECUTED):** variant/whitelabel/mobile contracts compatible with current fail-closed + hydration-safe + data-attribute posture; no code, live passes stay OPEN until shell returns.
+- [ ] **Per-surface displayMode ruling (needs Robert):** 22 parity + 6 advanced verified; `showFeature` gates advanced only. Rule per surface (dashboard/deep-dive/drawer/brand), default show all, no blanket split. No code until ruled.
+
+## Tier 1 implementation-ready spec 2026-12-22 (shell-free, PROPOSED, NOT started, no ticks, VERSION 1.0.42)
+
+- [ ] **Grouping spec (verified absent, no code):** touch `main.py:711` (`group_by` none|category|source, default none), schema-class key for `primary_source` (response_model strips undeclared), `page.tsx:124,836,1459-1466` (groupBy state + param + Group select + page-1 reset + clear). Empty groups hidden, facet counts unchanged. Needs Robert scope + eslint/tsc/build + pytest + QA matrix + CDP liveness before starting.
+- [ ] **5-layout spec (verified 3 today, no code):** touch `layoutMode.ts:26,39-46` (2 ids + catalog), `page.tsx:106,318,566,1228,1728-1828` (layout branches + keyboard path), persistence unchanged. Needs Robert scope + same gates + compact/reader visual check + one-UI ruling before starting.
+
+## Tier Gap Extraction 2026-12-22 (file-only baseline — proposed, NOT started, no ticks)
+
+- [ ] **Baseline re-verify 2026-12-22 (corrected 2026-12-23):** `backend/main.py` 28 decorators (GET / + 26 HTTP + WS), `displayMode.ts` 22 parity + 6 advanced, `useParityExtras.ts` gap-code present, VERSION 1.0.42. CDP 200 with no Omnifeed tab and no newz Muse.ai lane — live QA + debate parked. Shell-gated: git sync, eslint/tsc/build, pytest, QA sweep, CDP light probe with liveness fetch, commit/push.
+
+## Tier Gap Extraction 2026-12-22 (shell-blocked — proposed, NOT started, no ticks)
+
+- [ ] **Tier 1 proposal: grouping + 5-layout switcher + displayMode per-surface ruling** — grouping needs backend sort mode; 5-layout needs 2 new layouts; 14 parity-tier `displayMode.ts` entries need Robert's per-surface call under Dec 18 one-UI. Source: docs/COMPETITIVE_PARITY.md §§3.1-3.2 + live-gated since v1.0.42.
+- [ ] **Tier 2 proposal: live-gated backlog passes** — backup/restore runbook + one-click snapshot, migration idempotency + version-skipped upgrade, client-storage sync + reconnect/out-of-order, adversarial fault-injection. Drafts exist (docs + scripts/invariants); live pytest + fault-injection passes still open.
+- [ ] **Tier 3 proposal: variant/mobile/whitelabel baseline** — `docs/VARIANT_HARNESS.md`, `docs/WHITELABEL_TOKENS.md`, `docs/MOBILE_WRAPPER.md` stay drafts; keep warm with doc-level compatibility checks only until Robert lifts scope.
+
 ## Audit note 2026-12-22 (static read, shell-down — no boxes ticked)
 Competitive audit vs docs/COMPETITIVE_PARITY.md §§3.1-3.2 logged to HANDOFF/ROADMAP: no dead links/stub handlers/silent no-ops found statically; open gaps (Boards, Recently Read, Archive/tags, multi-membership folders, per-feed articles filter, reading time/progress, Translate/Tags/Full-content, 5-layout vs 3, mark-all-older-than + grouping, per-feed layout memory, auto-read policy, text-size controls) stay proposed until live CDP pass. displayMode blanket-split question parked for Robert. Live-gated boxes below unchanged.
 
