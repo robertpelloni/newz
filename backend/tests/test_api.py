@@ -245,6 +245,34 @@ def test_get_topics_multi_criteria_sorting():
             elif sort_param == "controversy":
                 assert items[0]["controversy_score"] >= items[1]["controversy_score"]
 
+def test_get_topics_grouping():
+    # Default is flat: group_by echoes none and every item carries a source key.
+    res = client.get("/api/topics?page_size=5")
+    assert res.status_code == 200
+    data = res.json()
+    assert data.get("group_by", "none") == "none"
+    for item in data["items"]:
+        assert "primary_source" in item
+
+    # Category grouping clusters without reordering peers: group keys arrive in
+    # non-decreasing order, so equal keys stay contiguous.
+    res_cat = client.get("/api/topics?group_by=category&page_size=20&sort_by=latest")
+    assert res_cat.status_code == 200
+    assert res_cat.json()["group_by"] == "category"
+    cats = [((i.get("category") or "General").strip() or "General").lower() for i in res_cat.json()["items"]]
+    assert cats == sorted(cats)
+
+    # Source grouping behaves the same on the primary-source key.
+    res_src = client.get("/api/topics?group_by=source&page_size=20&sort_by=latest")
+    assert res_src.status_code == 200
+    assert res_src.json()["group_by"] == "source"
+    srcs = [(i.get("primary_source") or "Unknown").lower() for i in res_src.json()["items"]]
+    assert srcs == sorted(srcs)
+
+    # Unknown modes are rejected by validation, not silently treated as none.
+    res_bad = client.get("/api/topics?group_by=author&page_size=5")
+    assert res_bad.status_code == 422
+
 def test_autopilot_settings_lifecycle():
     # 1. Get current status
     res = client.get("/api/settings/autopilot")

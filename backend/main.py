@@ -709,6 +709,7 @@ def get_topics(
     exclude_read_ids: Optional[str] = Query(None, description="Comma-separated topic ids the client marked read; excludes them from unread facet counts only"),
     q: Optional[str] = None,
     sort_by: str = Query("latest", pattern="^(latest|articles|controversy|sentiment)$"),
+    group_by: str = Query("none", pattern="^(none|category|source)$"),
     db: Session = Depends(get_db)
 ):
     """Retrieve paginated topics with search, category filtering, and multi-criteria sorting."""
@@ -749,11 +750,38 @@ def get_topics(
             controversy_score = latest_sentiment.breakdown_json.get("controversy", 0.0)
             sentiment_score = latest_sentiment.overall_score or 0.0
 
+        # Primary source for grouping: first correlated article's source name.
+        # WHY here and not in the sort branch: group_by=source needs a stable
+        # per-topic key, and the topics endpoint returns plain dicts (no
+        # response_model stripping), so this additive key cannot break older
+        # clients that ignore unknown fields. Falls back to "Unknown".
+        primary_source = "Unknown"
+        try:
+            first_link = (
+                db.query(models.ArticleTopic)
+                .filter(models.ArticleTopic.topic_id == t.id)
+                .order_by(models.ArticleTopic.article_id.asc())
+                .first()
+            )
+            if first_link is not None and first_link.article_id is not None:
+                first_article = db.query(models.Article).filter(models.Article.id == first_link.article_id).first()
+                if first_article is not None:
+                    if first_article.source is not None and first_article.source.name:
+                        primary_source = first_article.source.name
+                    elif first_article.source_id is not None:
+                        src = db.query(models.Source).filter(models.Source.id == first_article.source_id).first()
+                        if src is not None and src.name:
+                            primary_source = src.name
+        except Exception:
+            # Grouping must never break the topics list; degrade to Unknown.
+            primary_source = "Unknown"
+
         items.append({
             "id": t.id,
             "title": t.title,
             "summary": t.summary,
             "category": t.category,
+            "primary_source": primary_source,
             "first_seen": t.first_seen.isoformat() if t.first_seen else None,
             "last_updated": t.last_updated.isoformat() if t.last_updated else None,
             "article_count": article_count,
@@ -771,6 +799,15 @@ def get_topics(
         items.sort(key=lambda x: abs(x["sentiment_score"]), reverse=True)
     else:  # "latest" default
         items.sort(key=lambda x: x["last_updated"] or "", reverse=True)
+
+    # Grouping (parity: Inoreader grouping): stable second sort by group key so
+    # the within-group order stays exactly the requested sort order. Python's
+    # sort is stable, so this never reorders peers — it only clusters groups.
+    # group_by=none is byte-identical (no second sort, same slicing below).
+    if group_by == "category":
+        items.sort(key=lambda x: ((x["category"] or "General").strip() or "General").lower())
+    elif group_by == "source":
+        items.sort(key=lambda x: (x.get("primary_source") or "Unknown").lower())
 
     skip = (page - 1) * page_size
     paginated_items = items[skip:skip + page_size]
@@ -814,6 +851,7 @@ def get_topics(
         "page_size": page_size,
         "total_pages": total_pages,
         "sort_by": sort_by,
+        "group_by": group_by,
         "category_counts": category_counts,
         "unread_category_counts": unread_counts
     }

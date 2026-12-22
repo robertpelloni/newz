@@ -23,7 +23,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-export type LayoutId = "list" | "magazine" | "cards";
+export type LayoutId = "list" | "magazine" | "cards" | "compact-list" | "reader";
 export type ThemeId = "dark" | "light" | "sepia" | "contrast";
 export type DensityId = "comfortable" | "compact";
 
@@ -43,6 +43,10 @@ export const LAYOUTS: ModeOption<LayoutId>[] = [
     why: "Balanced cards with summaries - the Feedly/Inoreader default reading rhythm." },
   { id: "cards", label: "Cards", icon: "▢",
     why: "Large tiles that foreground each headline - best for touch and quick visual triage." },
+  { id: "compact-list", label: "Compact list", icon: "≡",
+    why: "Denser list rows for triage: titles only at a glance, same order as List." },
+  { id: "reader", label: "Reader", icon: "📖",
+    why: "Single-column reading pane: one story at a time for long-form focus." },
 ];
 
 export const THEMES: ModeOption<ThemeId>[] = [

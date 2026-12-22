@@ -1,5 +1,10 @@
 # Granular TODO & Immediate Engineering Backlog
 
+## 2026-12-23 loop — grouping + 5-layout + per-surface infra LANDED, VERIFIED (all gates green, shipped 1.0.43)
+
+- [x] **Code landed, gates green 2026-12-22:** `backend/main.py` `group_by=none|category|source` + `primary_source` + stable grouping + echo; `backend/tests/test_api.py::test_get_topics_grouping` passing (focused 1 passed; full suite 35 passed twice); `page.tsx` Group select + param + offline mirror + grouped headers (eqeqeq trio fixed); `layoutMode.ts` + `page.tsx` compact-list/reader branches; `displayMode.ts` `SurfaceId` + `showFeatureFor`/`setSurfaceOverride` (default show-all, no call-site behavior change); `qa_cdp_audit.py` Quit-Server guard. eslint 0, tsc 0, build 0, invariants 23/23, QA sweep 19/19, CDP light probe clean with liveness on :3001.
+- [ ] **Needs Robert:** per-surface hide rulings (if any) under Dec 18 one-UI; literal multi-membership folders still need a backend data-model call.
+
 ## Tier 3 baseline + per-surface displayMode 2026-12-22 (shell-free, PROPOSED, NOT started, no ticks, VERSION 1.0.42)
 
 - [ ] **Tier 3 baseline (verified drafts, UNEXECUTED):** variant/whitelabel/mobile contracts compatible with current fail-closed + hydration-safe + data-attribute posture; no code, live passes stay OPEN until shell returns.

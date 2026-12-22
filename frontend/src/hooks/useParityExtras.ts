@@ -19,8 +19,9 @@
 // Multi-membership folders (§3.2 gap) are covered structurally, not literally:
 // categories stay single (a backend data-model change), but Boards are
 // tag-based collections and one bookmarked topic carries many tags — so a
-// topic IS in many boards at once. Grouping and the 5-layout switcher need
-// backend sort modes / new layouts and stay proposed (see TODO).
+// topic IS in many boards at once. Grouping (group_by none|category|source)
+// and the 5-layout switcher (compact-list + reader) now ship; literal
+// multi-membership folders stay proposed (see TODO).
 
 "use client";
 

@@ -1,5 +1,12 @@
 # Omnifeed (Newz) Long-Term Architecture & Structural Roadmap
 
+## 2026-12-23 loop — grouping + 5-layout + per-surface infra LANDED, VERIFIED (all gates green, shipped 1.0.43)
+
+- **Grouping landed (code, NOT RUN):** `GET /api/topics?group_by=none|category|source` (default none, 422 on unknown); `primary_source` additive item key with Unknown fallback; stable second sort preserves requested `sort_by` order within groups; pagination/total/facets unchanged. Frontend Group select beside Sort, param plumbed, offline mirror, grouped headers (empty groups hidden). Focused test `test_get_topics_grouping` present in `backend/tests/test_api.py:248` and passing (1 passed focused; full suite 35 passed twice 2026-12-22).
+- **5-layout landed (code, NOT RUN):** `LayoutId` now `list|magazine|cards|compact-list|reader`; catalog + switcher automatic; reader centers `max-w-2xl`; compact-list tightens rows; Shift+1/2 stays list/magazine (switcher-only for the two new modes); `usePerFeedLayout` compatible.
+- **Per-surface displayMode infra landed (code, NOT RUN):** `SurfaceId` dashboard/deep-dive/mobile-drawer/whitelabel-brand + `showFeatureFor`/`setSurfaceOverride`, default show-all (one-UI safe, no call-site change). Real hides wait on Robert's per-surface rulings.
+- **Gates green 2026-12-22:** eslint 0, tsc 0, build 0 (/ 33.3 kB), pytest 35/35 (grouping 1 passed focused), invariants 23/23, QA sweep 19/19 vs :8000, CDP light probe clean with liveness on :3001. Shipped 1.0.43. Full click-sweep deferred (pipeline-length clicks + Quit-Server hazard, now guarded).
+
 ## Tier 3 baseline + per-surface displayMode proposal 2026-12-22 (shell-free, PROPOSED, no code, no ticks, VERSION 1.0.42)
 
 - **Tier 3 baseline compatibility (verified by read, all drafts UNEXECUTED):** `docs/VARIANT_HARNESS.md` + `docs/WHITELABEL_TOKENS.md` + `docs/MOBILE_WRAPPER.md` are 2026-12-14 contracts only. Compatible as drafted: variant registry mirrors `displayMode.ts`/`layoutMode.ts` fail-closed + hydration-safe posture; whitelabel tokens compose under existing `[data-theme]`/`[data-density]`/`[data-display-mode]` scopes with `default` fallback; mobile drawer fills the verified `hidden lg:flex` nav gap while grid/PWA/manifest/sw skeleton already exists. No code, no live pass, boxes stay OPEN.

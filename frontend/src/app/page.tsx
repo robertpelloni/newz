@@ -41,6 +41,7 @@ export interface Topic {
   title: string;
   summary: string;
   category: string;
+  primary_source?: string | null;
   first_seen: string | null;
   last_updated: string | null;
   article_count: number;
@@ -122,6 +123,18 @@ export default function Dashboard() {
   const [showOnlyUnread, setShowOnlyUnread] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("latest");
+  // Grouping (parity: Inoreader grouping). Default "none" keeps order and
+  // pagination byte-identical; category/source cluster the sorted page.
+  // Hydration-safe: default first, localStorage restored in an effect.
+  const [groupBy, setGroupBy] = useState<string>("none");
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("omnifeed.group_by");
+      if (raw === "category" || raw === "source" || raw === "none") setGroupBy(raw);
+    } catch {
+      // Fail-closed to none; session still works, only persistence degrades.
+    }
+  }, []);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsReconnectAttempts, setWsReconnectAttempts] = useState<number>(0);
   const [liveAlert, setLiveAlert] = useState<string | null>(null);
@@ -555,7 +568,9 @@ export default function Dashboard() {
         setTimeout(() => setLiveAlert(null), 2000);
       } else if (e.key === "!" || e.key === "@" || (e.shiftKey && (e.key === "1" || e.key === "2"))) {
         // Shift+1 / Shift+2: view-mode switch (Feedly's ⇧1/⇧2 expectation)
-        // mapped onto our List / Magazine layouts. Event-shape note (caught by
+        // mapped onto our List / Magazine layouts; Compact list and Reader
+        // stay switcher-only so the two-key parity shortcut never changes.
+        // Event-shape note (caught by
         // QA): a real browser reports the SHIFTED character (e.key "!" / "@"),
         // while synthetic events and some keyboard layouts report the digit
         // plus a shift modifier. Both shapes must route here - and this branch
@@ -790,16 +805,16 @@ export default function Dashboard() {
     };
   }, []);
 
-  // Reset page to 1 when filters or sort change
+  // Reset page to 1 when filters, sort, or grouping change
   useEffect(() => {
     setPage(1);
-  }, [activeCategory, searchQuery, sortBy]);
+  }, [activeCategory, searchQuery, sortBy, groupBy]);
 
-  // Fetch topics and telemetry whenever category, search, sort, or pagination changes
+  // Fetch topics and telemetry whenever category, search, sort, grouping, or pagination changes
   useEffect(() => {
     fetchTopics();
     fetchSystemData(activeCategory);
-  }, [activeCategory, searchQuery, sortBy, page, pageSize, activeSourceId, readIds]);
+  }, [activeCategory, searchQuery, sortBy, groupBy, page, pageSize, activeSourceId, readIds]);
 
   const fetchSystemData = async (cat?: string) => {
     try {
@@ -834,6 +849,7 @@ export default function Dashboard() {
       url.searchParams.append("page", page.toString());
       url.searchParams.append("page_size", pageSize.toString());
       url.searchParams.append("sort_by", sortBy);
+      url.searchParams.append("group_by", groupBy);
       if (activeCategory !== "All") url.searchParams.append("category", activeCategory);
       if (activeSourceId !== null) url.searchParams.append("source_id", String(activeSourceId));
       // Unread facet (v1.0.38): send the bounded read set so the API can
@@ -906,7 +922,7 @@ export default function Dashboard() {
           });
         }
 
-        // Apply offline sorting
+        // Apply offline sorting (mirrors the API sort order)
         if (sortBy === "articles") {
           filtered.sort((a, b) => (b.article_count || 0) - (a.article_count || 0));
         } else if (sortBy === "controversy") {
@@ -915,6 +931,13 @@ export default function Dashboard() {
           filtered.sort((a, b) => Math.abs(b.sentiment_score || 0) - Math.abs(a.sentiment_score || 0));
         } else {
           filtered.sort((a, b) => (b.last_updated || "").localeCompare(a.last_updated || ""));
+        }
+        // Offline grouping: stable cluster after the sort above (group_by=none
+        // skips this so the order stays byte-identical to the ungrouped path).
+        if (groupBy === "category") {
+          filtered.sort((a, b) => ((a.category || "General").trim() || "General").toLowerCase().localeCompare(((b.category || "General").trim() || "General").toLowerCase()));
+        } else if (groupBy === "source") {
+          filtered.sort((a, b) => ((a.primary_source || "Unknown").toLowerCase().localeCompare((b.primary_source || "Unknown").toLowerCase())));
         }
 
         const total = filtered.length;
@@ -1465,6 +1488,25 @@ export default function Dashboard() {
               <option value="controversy">Sort: 🔥 Controversy</option>
               <option value="sentiment">Sort: ⚡ Polarity</option>
             </select>
+            <select
+              value={groupBy}
+              onChange={(e) => {
+                const next = e.target.value;
+                setGroupBy(next);
+                try {
+                  window.localStorage.setItem("omnifeed.group_by", next);
+                } catch {
+                  // Persistence is best-effort; the session grouping still applies.
+                }
+                setPage(1);
+              }}
+              title="Group topics: none (flat list), by category folder, or by primary source"
+              className="w-full sm:w-auto bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-xs font-semibold text-cyan-300 focus:outline-none focus:border-cyan-500 transition"
+            >
+              <option value="none">Group: None</option>
+              <option value="category">Group: Category</option>
+              <option value="source">Group: Source</option>
+            </select>
           </div>
 
           {/* Category Tabs & Bookmarks */}
@@ -1725,18 +1767,48 @@ export default function Dashboard() {
           ) : (
             <div
               className={
-                layout === "list"
-                  ? "flex flex-col gap-2"
-                  : layout === "cards"
-                  ? "grid grid-cols-1 sm:grid-cols-2 gap-5"
-                  : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+                layout === "reader"
+                  ? "flex flex-col gap-4 max-w-2xl mx-auto"
+                  : groupBy !== "none"
+                    ? "flex flex-col gap-4"
+                    : layout === "list"
+                      ? "flex flex-col gap-2"
+                      : layout === "compact-list"
+                        ? "flex flex-col gap-1"
+                        : layout === "cards"
+                          ? "grid grid-cols-1 sm:grid-cols-2 gap-5"
+                          : "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
               }
             >
               {visibleTopics.map((t, idx) => {
                 const isBookmarked = bookmarkedIds.includes(t.id);
                 const isFocused = idx === focusedTopicIndex;
                 const isRead = readIds.includes(t.id);
+                // Group header: first appearance of this group on the page only,
+                // so empty groups never render and facet counts stay untouched.
+                const groupKey = groupBy === "category"
+                  ? ((t.category || "General").trim() || "General")
+                  : groupBy === "source"
+                    ? (t.primary_source || "Unknown")
+                    : null;
+                const prev = idx > 0 ? visibleTopics[idx - 1] : null;
+                const prevKey = prev === null || groupKey === null
+                  ? null
+                  : groupBy === "category"
+                    ? ((prev.category || "General").trim() || "General")
+                    : (prev.primary_source || "Unknown");
+                const showHeader = groupKey !== null && groupKey !== prevKey;
                 return (
+                  <>
+                    {showHeader && (
+                      <div
+                        key={`group-${groupKey}`}
+                        className="text-xs font-bold uppercase tracking-wider text-cyan-300/90 pt-2"
+                        title={groupBy === "category" ? "Category group" : "Primary-source group"}
+                      >
+                        {groupKey}
+                      </div>
+                    )}
                   <div
                     key={t.id}
                     onClick={() => {
@@ -1746,16 +1818,18 @@ export default function Dashboard() {
                     className={`${isRead ? "opacity-60 saturate-50 " : ""}bg-slate-900 border transition cursor-pointer group shadow-sm relative ${
                       layout === "list"
                         ? "rounded-lg px-3 py-2 flex items-center gap-4"
-                        : layout === "cards"
-                        ? "rounded-2xl p-5 flex flex-col justify-between"
-                        : "rounded-xl p-4 flex flex-col justify-between"
+                        : layout === "compact-list"
+                          ? "rounded-md px-2 py-1 flex items-center gap-3"
+                          : layout === "cards"
+                            ? "rounded-2xl p-5 flex flex-col justify-between"
+                            : "rounded-xl p-4 flex flex-col justify-between"
                     } ${
                       isFocused
                         ? "border-cyan-400 ring-2 ring-cyan-500/60 shadow-cyan-950/50"
                         : "border-slate-800 hover:border-cyan-500/50 hover:shadow-cyan-950/20"
                     }`}
                   >
-                    <div className={`space-y-2 ${layout === "list" ? "flex-1 min-w-0" : ""}`}>
+                    <div className={`space-y-2 ${layout === "list" || layout === "compact-list" ? "flex-1 min-w-0" : ""}`}>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center space-x-1.5">
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-cyan-400">
@@ -1821,11 +1895,11 @@ export default function Dashboard() {
                         </div>
                       </div>
 
-                      <h3 className={`font-semibold text-slate-100 group-hover:text-cyan-300 transition ${layout === "cards" ? "text-base" : "text-sm"} ${layout === "list" ? "line-clamp-1" : "line-clamp-2"}`}>
+                      <h3 className={`font-semibold text-slate-100 group-hover:text-cyan-300 transition ${layout === "cards" ? "text-base" : layout === "reader" ? "text-lg" : "text-sm"} ${layout === "list" || layout === "compact-list" ? "line-clamp-1" : "line-clamp-2"}`}>
                         {t.title}
                       </h3>
 
-                      <p className={`${layout === "list" ? "hidden" : "text-xs text-slate-400 line-clamp-3 leading-relaxed"}`}>
+                      <p className={`${layout === "list" || layout === "compact-list" ? "hidden" : layout === "reader" ? "text-sm text-slate-300 leading-relaxed" : "text-xs text-slate-400 line-clamp-3 leading-relaxed"}`}>
                         {t.summary}
                       </p>
 
@@ -1858,6 +1932,7 @@ export default function Dashboard() {
                       <span>{t.last_updated ? new Date(t.last_updated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "Recent"}</span>
                     </div>
                   </div>
+                  </>
                 );
               })}
             </div>

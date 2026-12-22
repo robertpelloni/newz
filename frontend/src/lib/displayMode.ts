@@ -20,6 +20,20 @@ import { useCallback, useEffect, useState } from "react";
 
 export type DisplayMode = "parity" | "advanced";
 
+/** Per-surface scope for Robert's Dec 18 one-UI ruling.
+ *
+ * WHY: the default is ONE user interface — every parity-tier capability is
+ * visible everywhere. A Simple/Advanced split happens only case-by-case, per
+ * surface, ruled by Robert. This type names those surfaces so a future ruling
+ * can hide a single parity entry on one surface without a blanket mode
+ * system, feature flag, or tier gate. Until ruled, every surface shows all.
+ */
+export type SurfaceId =
+  | "dashboard"
+  | "deep-dive"
+  | "mobile-drawer"
+  | "whitelabel-brand";
+
 export interface FeatureDef {
   /** Stable id used by showFeature() call sites. */
   id: string;
@@ -94,8 +108,25 @@ export const FEATURES: FeatureDef[] = [
 ];
 
 const STORAGE_KEY = "omnifeed_display_mode";
+const SURFACE_OVERRIDES_KEY = "omnifeed_display_surface_overrides";
 
 const TIER_BY_ID = new Map<string, FeatureDef["tier"]>(FEATURES.map((f) => [f.id, f.tier]));
+
+/** Surface overrides: surface -> feature id -> visible. Only explicit false
+ * hides; every missing entry means visible (one-UI default: show all). */
+type SurfaceOverrides = Partial<Record<SurfaceId, Record<string, boolean>>>;
+
+function loadSurfaceOverrides(): SurfaceOverrides {
+  try {
+    const raw = localStorage.getItem(SURFACE_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+    return parsed as SurfaceOverrides;
+  } catch {
+    return {};
+  }
+}
 
 /** Server-safe read: anything unknown or missing falls back to "parity" -
  *  the DEFAULT must never accidentally expose advanced surfaces (fail-closed
@@ -114,13 +145,20 @@ export function useDisplayMode(): {
   setMode: (_m: DisplayMode) => void;
   /** True when a feature should be visible in the current mode. */
   showFeature: (_id: string) => boolean;
+  /** One-UI per-surface check: parity defaults visible everywhere; an explicit
+   * false override hides one entry on one surface after Robert rules it. */
+  showFeatureFor: (_surface: SurfaceId, _id: string) => boolean;
+  /** Record Robert's per-surface ruling for one parity entry (additive only). */
+  setSurfaceOverride: (_surface: SurfaceId, _id: string, _visible: boolean) => void;
 } {
   // Hydrated after mount (not in the initializer) so server-rendered HTML is
   // always the parity default - no hydration mismatch on first paint.
   const [mode, setModeState] = useState<DisplayMode>("parity");
+  const [overrides, setOverrides] = useState<SurfaceOverrides>({});
 
   useEffect(() => {
     setModeState(loadDisplayMode());
+    setOverrides(loadSurfaceOverrides());
   }, []);
 
   // Mirror onto <html> for CSS/whitelabel gating. Done in an effect (and not
@@ -150,5 +188,31 @@ export function useDisplayMode(): {
     [mode],
   );
 
-  return { mode, setMode, showFeature };
+  const showFeatureFor = useCallback(
+    (surface: SurfaceId, id: string) => {
+      if (!showFeature(id)) return false;
+      // One-UI default: no override means visible. Only an explicit false
+      // (a recorded Robert ruling) hides a parity entry on one surface.
+      const perSurface = overrides[surface];
+      if (!perSurface) return true;
+      const value = perSurface[id];
+      if (value === undefined) return true;
+      return value !== false;
+    },
+    [showFeature, overrides],
+  );
+
+  const setSurfaceOverride = useCallback((surface: SurfaceId, id: string, visible: boolean) => {
+    setOverrides((prev) => {
+      const next: SurfaceOverrides = { ...prev, [surface]: { ...(prev[surface] || {}), [id]: visible } };
+      try {
+        localStorage.setItem(SURFACE_OVERRIDES_KEY, JSON.stringify(next));
+      } catch {
+        // Best-effort persistence; the session value still applies.
+      }
+      return next;
+    });
+  }, []);
+
+  return { mode, setMode, showFeature, showFeatureFor, setSurfaceOverride };
 }

@@ -2,6 +2,21 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.43] - 2026-12-22
+
+### Added (Tier 1: grouping, 5-layout switcher, per-surface displayMode infra)
+
+- **Topic grouping** (`GET /api/topics?group_by=none|category|source`, default none, 422 on unknown): `primary_source` additive item key with Unknown fallback, stable second sort preserving the requested `sort_by` order within groups, pagination/total/facets unchanged. Frontend Group select beside Sort, param plumbed, offline mirror, grouped headers (empty groups hidden). Focused test `test_get_topics_grouping` passing.
+- **5-layout switcher**: `compact-list` (denser triage rows) + `reader` (single-column reading pane) join `list|magazine|cards`; catalog + switcher automatic.
+- **Per-surface displayMode infra**: `SurfaceId` dashboard/deep-dive/mobile-drawer/whitelabel-brand + `showFeatureFor`/`setSurfaceOverride`, default show-all (one-UI safe, no call-site behavior change). Real hides wait on Robert's per-surface rulings.
+- **QA harness hardening**: `qa_cdp_audit.py` `DESTRUCTIVE_RE` now also skips Quit Server buttons so the full click-sweep cannot shut down the server under test.
+
+### Verified (all green this cycle)
+
+- eslint flat gate 0, `tsc --noEmit` 0, `next build` exit 0 (/ 33.3 kB, first-load 136 kB), backend pytest 35/35 (focused grouping test 1 passed), backlog invariants 23/23, QA API sweep 19/19 0 non-2xx vs :8000.
+- Edge CDP light probe on the live :3001 bundle: EXC 0 / console 0 / log 0 / netfail 0 / HTTP>=400 0, in-page `fetch(:8000/status)` returns live healthy body (1.0.42 at probe time, pre-bump), Live WS connected.
+- Fixed en route: bare `==`/`!=` eqeqeq trio in the group-header block; stale-chunk false alarm traced to a dying :3000 server (foreign `xrnet-backend.exe` squats :3000, left untouched — Omnifeed serves on :3001 with dual-origin CORS).
+
 ## [1.0.42] - 2026-12-22
 
 ### Added (Parity Program P2/P3 gaps: Boards, history, Archive, reading ergonomics)

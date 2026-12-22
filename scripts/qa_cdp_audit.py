@@ -19,7 +19,7 @@ import websockets
 
 CDP = "http://127.0.0.1:9222"
 TARGET_URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3000/"
-DESTRUCTIVE_RE = re.compile(r"wipe|clear all|delete all|erase|reset all|shutdown|purge", re.I)
+DESTRUCTIVE_RE = re.compile(r"wipe|clear all|delete all|erase|reset all|shutdown|purge|quit server|^quit$", re.I)
 
 console_events = []
 log_events = []
