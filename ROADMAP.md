@@ -1,5 +1,11 @@
 # Omnifeed (Newz) Long-Term Architecture & Structural Roadmap
 
+## 2026-12-22 loop 29m final — v1.0.43 tree re-verified, all gates green, no source changes
+
+- Static + unit: eslint 0, `tsc --noEmit` 0, `next build` 0 (/ 33.3 kB, first-load 136 kB), backend pytest 36 passed, backlog invariants 23/23 (true exit 0; earlier exit-1 readings were a `| Select-Object` pipe artifact).
+- Live QA: API sweep 19/19 0 non-2xx vs :8000 (pipeline + firehose cycles ran, test source created/deleted); Edge CDP full click-sweep on live :3000 — EXC/console/log/netfail/HTTP all 0, 45 buttons (32 clicked, Quit Server skipped by guard), v1.0.43 badge, Live WS, real data; in-page fetch liveness returned live `healthy` 1.0.43 body. Headless Edge used its own temp profile (user's Edge was down); all audit tabs closed, test servers stopped by exact PID.
+- Muse.ai sweep NOT RUN: no newz lane anywhere (user Edge has no Muse.ai tab); needs Robert's logged-in session. No deploys/sends. Tiers unchanged; per-surface hides, literal multi-membership folders, and :3000 ownership still await Robert.
+
 ## 2026-12-23 loop — grouping + 5-layout + per-surface infra LANDED, VERIFIED (all gates green, shipped 1.0.43)
 
 - **Grouping landed (code, NOT RUN):** `GET /api/topics?group_by=none|category|source` (default none, 422 on unknown); `primary_source` additive item key with Unknown fallback; stable second sort preserves requested `sort_by` order within groups; pagination/total/facets unchanged. Frontend Group select beside Sort, param plumbed, offline mirror, grouped headers (empty groups hidden). Focused test `test_get_topics_grouping` present in `backend/tests/test_api.py:248` and passing (1 passed focused; full suite 35 passed twice 2026-12-22).

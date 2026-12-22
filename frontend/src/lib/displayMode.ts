@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 
 // ---------------------------------------------------------------------------
-// Display-Mode foundation (v1.0.32) - see docs/COMPETITIVE_PARITY.md.
+// Display-Mode foundation (v1.0.32; one-UI ruling Dec 18, per-surface infra v1.0.43)
+// - see docs/COMPETITIVE_PARITY.md.
 //
 // WHY: every customer-facing surface (web, desktop wrapper, mobile, whitelabel)
-// must present a DEFAULT experience visually identical to competing feed
-// readers (Feedly / Inoreader / Reeder element parity), while everything we do
-// BETTER than them stays built, maintained, and one switch away. This module
-// is the single source of truth for that switch:
+// presents ONE default interface matching competing feed readers (Feedly /
+// Inoreader / Reeder element parity). Beyond-parity capabilities stay built and
+// switchable; a Simple/Advanced split happens only case-by-case per surface,
+// ruled by Robert - never a blanket mode system. This module is the single
+// source of truth for that posture:
 //
-//   "parity"   (default) - only elements competitors have, familiar names.
-//   "advanced"          - reveals every beyond-parity capability.
+//   "parity"   (default) - competitor-mapped elements, familiar names.
+//   "advanced"          - reveals beyond-parity capabilities.
 //
 // The feature REGISTRY (below) is data-driven on purpose: adding a new
 // capability means declaring its tier here once, then gating its UI with

@@ -1231,10 +1231,12 @@ export default function Dashboard() {
           </div>
           )}
 
-          {/* Display-mode switch (parity <-> advanced). Parity is the default
-              on every surface (incl. whitelabel): it shows only elements that
-              competing feed readers have. Advanced reveals our beyond-parity
-              capabilities. Persisted in localStorage; see lib/displayMode.ts. */}
+          {/* Display-mode switch (parity <-> advanced). One-UI default (Dec 18
+              ruling): every parity-tier capability shows on every surface
+              (incl. whitelabel). Advanced reveals our beyond-parity
+              capabilities; per-surface hides happen only via Robert's
+              recorded setSurfaceOverride rulings. Persisted in localStorage;
+              see lib/displayMode.ts. */}
           <button
             onClick={() => setDisplayMode(displayMode === "advanced" ? "parity" : "advanced")}
             title={displayMode === "advanced"

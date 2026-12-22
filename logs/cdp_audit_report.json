@@ -1,39 +1,83 @@
 {
-  "target": "http://localhost:3000/",
-  "tab_id": "4DB97DA40E1EFA351214751C82214BD0",
+  "target": "http://127.0.0.1:3000/",
+  "tab_id": "B291837608465B26C9DE215F0078D9F4",
   "render": {
     "title": "Omnifeed - Cross-Source Intelligence Hub",
-    "buttons": 20,
-    "inputs": 2,
+    "buttons": 45,
+    "inputs": 4,
     "modals": 0,
-    "bodyChars": 500,
+    "bodyChars": 695,
     "imgBroken": 0,
-    "text": "OMNIFEED\nV0.6.0\n\u25cf\nWEB\nAggregated Cross-Source Intelligence Engine\nPolling\n\ud83d\udd04 Delta\n\u26a1 Autopilot\n\ud83d\udd15 Audio\n\u2699\n\ud83d\udce1 Feeds\n\ud83d\udcbe Cache\n\ud83c\udf19 OLED\n\ud83d\udce5 Export\n\u25bc\n\ud83c\udf0a Stream Firehose\n\u26a1 Sync Ingestion\n\u2328\ufe0f\nKeys\nQuit Server\nTotal Articles\n\u24d8\n0\nActive Topics\n\u24d8\n0\nDiscussions\n\u24d8\n0\nOverall Sentiment\n\u24d8\n0%\nSort: \ud83d\udd52 Recent\nSort: \ud83d\udcc8 Most Active\nSort: \ud83d\udd25 Controversy\nSort: \u26a1 Polarity\n\u2605 Bookmarks\n0\nAll\nGeneral\nTechnology\nBusiness\nPolitics\nScience\nEntertainment\nDynamic Clustered Topics\n0 total\nLoading clustered intelligence feeds..."
+    "text": "OMNIFEED\nV1.0.43\n\u25cf\nWEB\nLive WS\n\u26a1 Sync Ingestion\n\ud83d\udce1 Feeds\n7\n\u26a0\ufe0f 1\n\ud83d\udcbe Cache\n\ud83c\udfaf Parity\n\u2630List\n\u25a6Magazine\n\u25a2Cards\n\u2261Compact list\n\ud83d\udcd6Reader\n\ud83c\udf19Midnight\n\u2600Daylight\n\ud83d\udcdcSepia\n\u25d0High contrast\n\u2195Comfortable\n\u2261Compact\nA\u2195 Normal\nAuto-read off\n\ud83c\udf19 OLED\n\ud83d\udce5 Export\n\u25bc\n\u2328\ufe0f\nKeys\nQuit Server\nTotal Articles\n\u24d8\n1048\nActive Topics\n\u24d8\n650\nDiscussions\n\u24d8\n1048\nOverall Sentiment\n\u24d8\n0%\nSort: \ud83d\udd52 Recent\nSort: \ud83d\udcc8 Most Active\nSort: \ud83d\udd25 Controversy\nSort: \u26a1 Polarity\nGroup: None\nGroup: Category\nGroup: Source\n\u2605 Bookmarks\n0\n\u25cf Unread\n\u2713 Mark all read\nOlder than 3d\nOlder than 7d\nOlder than 30d\n\u2713 Mark older read\nAll\nGeneral\nTechnology\nBusiness\nPolitics\nScience\nEntertainment\nDynamic Clustered Topics\n0 total\nLoading clustered intelligence feeds..."
   },
-  "controls_total": 20,
+  "controls_total": 45,
   "controls_clicked": [
     {
-      "label": "\ud83d\udd04 Delta",
+      "label": "\u26a1 Sync Ingestion",
       "result": "clicked"
     },
     {
-      "label": "\u26a1 Autopilot",
-      "result": "clicked"
-    },
-    {
-      "label": "\ud83d\udd15 Audio",
-      "result": "clicked"
-    },
-    {
-      "label": "\u2699",
-      "result": "clicked"
-    },
-    {
-      "label": "\ud83d\udce1 Feeds",
+      "label": "\ud83d\udce1 Feeds\n7\n\u26a0\ufe0f 1",
       "result": "clicked"
     },
     {
       "label": "\ud83d\udcbe Cache",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83c\udfaf Parity",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2630List",
+      "result": "clicked"
+    },
+    {
+      "label": "\u25a6Magazine",
+      "result": "clicked"
+    },
+    {
+      "label": "\u25a2Cards",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2261Compact list",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83d\udcd6Reader",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83c\udf19Midnight",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2600Daylight",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83d\udcdcSepia",
+      "result": "clicked"
+    },
+    {
+      "label": "\u25d0High contrast",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2195Comfortable",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2261Compact",
+      "result": "clicked"
+    },
+    {
+      "label": "A\u2195 Normal",
+      "result": "clicked"
+    },
+    {
+      "label": "Auto-read off",
       "result": "clicked"
     },
     {
@@ -45,74 +89,112 @@
       "result": "clicked"
     },
     {
-      "label": "\ud83c\udf0a Stream Firehose",
-      "result": "clicked"
-    },
-    {
-      "label": "\u26a1 Sync Ingestion",
-      "result": "clicked"
-    },
-    {
       "label": "\u2328\ufe0f\nKeys",
       "result": "clicked"
     },
     {
-      "label": "Quit Server",
-      "result": null
+      "label": "\u00ab",
+      "result": "clicked"
+    },
+    {
+      "label": "\ud83c\udfe0Today",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udd16Read Later",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\uddc4\ufe0fArchive",
+      "result": "not-found"
+    },
+    {
+      "label": "All topics0",
+      "result": "not-found"
+    },
+    {
+      "label": "Manage",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Google News265",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Yahoo News159",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Reddit (r/news, r/tech)0",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Fox News180",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Bluesky Jetstream288",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Mastodon Fediverse144",
+      "result": "not-found"
+    },
+    {
+      "label": "\ud83d\udce1Reddit0",
+      "result": "not-found"
     },
     {
       "label": "\u2605 Bookmarks\n0",
-      "result": null
+      "result": "clicked"
+    },
+    {
+      "label": "\u25cf Unread",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2713 Mark all read",
+      "result": "clicked"
+    },
+    {
+      "label": "\u2713 Mark older read",
+      "result": "clicked"
     },
     {
       "label": "All",
-      "result": null
+      "result": "clicked"
     },
     {
       "label": "General",
-      "result": null
+      "result": "clicked"
     },
     {
       "label": "Technology",
-      "result": null
+      "result": "clicked"
     },
     {
       "label": "Business",
-      "result": null
+      "result": "clicked"
     },
     {
       "label": "Politics",
-      "result": null
+      "result": "clicked"
     },
     {
       "label": "Science",
-      "result": null
+      "result": "clicked"
     },
     {
       "label": "Entertainment",
-      "result": null
+      "result": "clicked"
     }
   ],
-  "skipped_destructive": [],
+  "skipped_destructive": [
+    "Quit Server"
+  ],
   "input_tests": null,
   "console": [],
-  "log": [
-    {
-      "level": "error",
-      "text": "WebSocket connection to 'ws://localhost:8000/api/ws/feed' failed: ",
-      "source": "network"
-    },
-    {
-      "level": "warning",
-      "text": "Error while trying to use the following icon from the Manifest: http://localhost:3000/icon-192.png (Resource size is not correct - typo in the Manifest?)",
-      "source": "other"
-    },
-    {
-      "level": "error",
-      "text": "WebSocket connection to 'ws://localhost:8000/api/ws/feed' failed: ",
-      "source": "network"
-    }
-  ],
+  "log": [],
   "network_failures": [],
   "page_events": [
     "Page.domContentEventFired",
