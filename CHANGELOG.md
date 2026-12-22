@@ -2,6 +2,40 @@
 
 Document every adjustment. Track a single, global version string/date/build number sourced from `VERSION.md`.
 
+## [1.0.42] - 2026-12-22
+
+### Added (Parity Program P2/P3 gaps: Boards, history, Archive, reading ergonomics)
+
+- **Boards rail + tag library** (`ParitySidebar.tsx` + `deriveBoards` in the new
+  `frontend/src/hooks/useParityExtras.ts`): bookmark annotation tags become
+  Feedly-style Boards — one bookmark lives in many collections
+  (multi-membership by construction; literal multi-membership folders stay a
+  proposed backend data-model change). Archive view (`showArchive`, read-topics
+  grid with precedence over unread-only), Recently Read rail + Continue-reading
+  chip (`useRecentHistory` ring buffer, cap 8), reading-time chips
+  (`estimateReadingMinutes`), Translate (Q) / Tags (T) / Full-content (W) keys
+  with toast-stated preconditions, mark-older-than sweep (3/7/30d), per-feed
+  layout memory (`usePerFeedLayout`), auto-read policy (default OFF), text-size
+  cycle (root font-size 0.875/1/1.125/1.25).
+- **Deep-dive per-source article filter**: `selectedArticleSourceFilter` +
+  per-source `<select>` in the Sources List header (2+ sources only,
+  client-side `source_name` match, no backend change) + `Clear article
+  filters` reset. 14 parity-tier registry entries added to `displayMode.ts`.
+- Still proposed (no code): grouping (needs backend sort mode), 5-layout
+  switcher (2 new layouts), literal multi-membership folders.
+
+### Verified (all green this cycle, 2026-12-22 loop)
+
+- eslint 0, `tsc --noEmit` 0, backend pytest 35/35, backlog invariants 23/23
+  (4+5+6+8), QA API sweep 19/19 0 non-2xx vs :8001 (TEMP copy, BASE untouched;
+  live pipeline + firehose cycles ran, test source created/deleted).
+- Frontend build exit 0 twice (default bake + `NEXT_PUBLIC_API_URL=:8001`
+  bake; route table / 32.6 kB, first-load 135 kB). :3001 serves the fresh
+  chunk (verified identical on disk); Edge CDP light probe on the live bundle:
+  EXC 0 / console 0 / log 0 / netfail 0 / HTTP>=400 0 (61 buttons, 3 inputs,
+  live v1.0.41 badge in the served bundle — badge predates the 1.0.42 bump).
+- Tauri mirrors bumped to 1.0.42 alongside VERSION.md.
+
 ## [1.0.41] - 2026-12-21
 
 ### Fixed (P0: React hydration error #418 on every load with persisted sidebar prefs)

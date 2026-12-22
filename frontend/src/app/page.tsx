@@ -14,6 +14,15 @@ import { useReadState } from "../hooks/useReadState";
 import { LayoutSwitcher } from "../components/LayoutSwitcher";
 import { ParitySidebar } from "../components/ParitySidebar";
 import { useSystemControls } from "../hooks/useSystemControls";
+import {
+  useRecentHistory,
+  useTextScale,
+  useAutoMarkRead,
+  usePerFeedLayout,
+  estimateReadingMinutes,
+  isOlderThanDays,
+  deriveBoards,
+} from "../hooks/useParityExtras";
 import { API_BASE } from "../utils/apiBase";
 import {
   saveTopicsToIndexedDB,
@@ -161,6 +170,13 @@ export default function Dashboard() {
     handleSaveAnnotation,
   } = useBookmarks({ topics, onAlert: setLiveAlert });
 
+  // Archive view (parity: read-topics counterpart of the unread filter).
+  // Default off; takes precedence over the unread toggle when on.
+  // Declared before visibleTopics (TDZ: the memo reads it).
+  const [showArchive, setShowArchive] = useState<boolean>(false);
+  // Mark-older-than sweep window (parity: Inoreader older-than menu).
+  const [olderThanDays, setOlderThanDays] = useState<string>("7");
+
   // The grid's visible set (v1.0.39): ONE filter expression shared by the
   // topic map and the mark-all-read button so the two can never disagree
   // about what "the current view" means. The bookmarks/category/tag rules
@@ -178,10 +194,15 @@ export default function Dashboard() {
             if (!tags.includes(activeBookmarkTagFilter)) return false;
           }
         }
-        if (showOnlyUnread && readIds.includes(t.id)) return false;
+        // Archive view (parity: read topics only) takes precedence over the
+        // unread-only toggle — the two are mutually exclusive views, and
+        // combining them could only ever render empty.
+        if (showArchive) {
+          if (!readIds.includes(t.id)) return false;
+        } else if (showOnlyUnread && readIds.includes(t.id)) return false;
         return true;
       }),
-    [topics, showOnlyBookmarks, showOnlyUnread, bookmarkedIds, activeCategory, activeBookmarkTagFilter, bookmarkAnnotations, readIds]
+    [topics, showOnlyBookmarks, showOnlyUnread, showArchive, bookmarkedIds, activeCategory, activeBookmarkTagFilter, bookmarkAnnotations, readIds]
   );
   const [autopilotEnabled, setAutopilotEnabled] = useState<boolean>(false);
   const [autopilotStats, setAutopilotStats] = useState<{ runCount: number; lastRun: string | null }>({
@@ -198,6 +219,12 @@ export default function Dashboard() {
   const [focusedTopicIndex, setFocusedTopicIndex] = useState<number>(-1);
   const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
   const [selectedEntityFilter, setSelectedEntityFilter] = useState<string | null>(null);
+  // Deep-dive per-source article filter (parity: per-feed scoping inside the
+  // open topic). Null = all sources. Client-side source_name match only, so
+  // the detail payload shape is unchanged. No auto-reset on topic change by
+  // design (same posture as the entity filter); a stale value degrades to an
+  // empty list with a one-click clear, never to a crash.
+  const [selectedArticleSourceFilter, setSelectedArticleSourceFilter] = useState<string | null>(null);
 
   // Feed management state + actions (sources, health badge, subscribe form,
   // add/delete/ping/heartbeat/ping-all/OPML) now live in useFeedSources (v1.0.22).
@@ -280,6 +307,24 @@ export default function Dashboard() {
     refreshSystemData: () => fetchSystemData(),
     refreshTopics: () => fetchTopics(),
   });
+
+  // Parity-gap extras (COMPETITIVE_PARITY §§3.1-3.2 follow-ups): recently-read
+  // history + continue-reading, text size, auto-mark-read policy, per-feed
+  // layout memory. All additive: auto-read defaults OFF and the layout map
+  // only overrides after an explicit feed switch (see useParityExtras).
+  const { history: recentHistory, recordOpened } = useRecentHistory(8);
+  const { textScaleLabel, cycleTextScale } = useTextScale();
+  const { autoMarkRead, setAutoMarkRead } = useAutoMarkRead();
+  usePerFeedLayout(layout, setLayout, activeSourceId);
+  // Every deep-dive open funnels through selectedTopicId (card click, sidebar
+  // tree rows, Recently Read rows, keyboard Enter), so one effect records the
+  // device-local read history and honors the auto-read policy for all paths.
+  useEffect(() => {
+    if (selectedTopicId === null) return;
+    const opened = topics.find((t) => t.id === selectedTopicId);
+    recordOpened(selectedTopicId, opened ? opened.title : `Topic ${selectedTopicId}`);
+    if (autoMarkRead) markRead(selectedTopicId);
+  }, [selectedTopicId, topics, recordOpened, autoMarkRead, markRead]);
 
   // Offline cache modal + metrics now live in useOfflineVault (v1.0.21).
   const [syncAuditLogs, setSyncAuditLogs] = useState<SyncAuditEntry[]>([]);
@@ -532,12 +577,71 @@ export default function Dashboard() {
           setLiveAlert(`Switched domain: ${chosenCategory}`);
           setTimeout(() => setLiveAlert(null), 2500);
         }
+      } else if (e.key === "t" || e.key === "T") {
+        // Tags (parity: Inoreader T) — open the note/tag editor for the open
+        // or focused topic, prefilled exactly like the modal's Edit button.
+        // Tags live on bookmarks, so an unbookmarked target says so in the
+        // toast instead of silently doing nothing.
+        const tagTarget = selectedTopicId ?? (focusedTopicIndex >= 0 && focusedTopicIndex < topics.length ? topics[focusedTopicIndex].id : null);
+        if (tagTarget !== null) {
+          e.preventDefault();
+          if (!bookmarkedIds.includes(tagTarget)) {
+            setLiveAlert("Bookmark first (B) — tags live on bookmarks, then T edits them");
+            setTimeout(() => setLiveAlert(null), 2500);
+          } else {
+            const current = bookmarkAnnotations[tagTarget];
+            setAnnotationNoteInput(current?.note || "");
+            setAnnotationTagsInput((current?.tags || []).join(", "));
+            setEditingAnnotationTopicId(tagTarget);
+            if (selectedTopicId === null) setSelectedTopicId(tagTarget);
+          }
+        }
+      } else if (e.key === "w" || e.key === "W") {
+        // Full content (parity: Inoreader W) — open the first correlated
+        // article of the OPEN deep-dive in a new tab (synthetic anchor, the
+        // same popup-blocker-immune pattern as the export trigger). Without
+        // an open topic there is no article to open, so the toast states the
+        // precondition instead of a silent no-op.
+        const fullUrl = topicDetail?.articles?.find((a) => a.url)?.url;
+        if (fullUrl) {
+          e.preventDefault();
+          const anchor = document.createElement("a");
+          anchor.href = fullUrl;
+          anchor.target = "_blank";
+          anchor.rel = "noopener noreferrer";
+          document.body.appendChild(anchor);
+          anchor.click();
+          document.body.removeChild(anchor);
+        } else {
+          e.preventDefault();
+          setLiveAlert("Open a topic deep-dive first (Enter) — W opens its full article");
+          setTimeout(() => setLiveAlert(null), 2500);
+        }
+      } else if (e.key === "q" || e.key === "Q") {
+        // Translate (parity: Inoreader Q) — machine-translate the first
+        // correlated article via Google Translate in a new tab. Same
+        // open-topic precondition as W, stated in the toast when unmet.
+        const translatableUrl = topicDetail?.articles?.find((a) => a.url)?.url;
+        if (translatableUrl) {
+          e.preventDefault();
+          const anchor = document.createElement("a");
+          anchor.href = `https://translate.google.com/translate?sl=auto&tl=en&u=${encodeURIComponent(translatableUrl)}`;
+          anchor.target = "_blank";
+          anchor.rel = "noopener noreferrer";
+          document.body.appendChild(anchor);
+          anchor.click();
+          document.body.removeChild(anchor);
+        } else {
+          e.preventDefault();
+          setLiveAlert("Open a topic deep-dive first (Enter) — Q translates its article");
+          setTimeout(() => setLiveAlert(null), 2500);
+        }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [topics, page, totalPages, selectedTopicId, focusedTopicIndex, showShortcutsModal, showFeedsModal, showOfflineModal, showExportMenu, readIds]);
+  }, [topics, page, totalPages, selectedTopicId, focusedTopicIndex, showShortcutsModal, showFeedsModal, showOfflineModal, showExportMenu, readIds, topicDetail, bookmarkedIds, bookmarkAnnotations, setEditingAnnotationTopicId, setAnnotationNoteInput, setAnnotationTagsInput]);
   // Fetch initial telemetry and pulse + resilient live WebSocket connection with exponential backoff
   useEffect(() => {
     fetchSystemData();
@@ -1123,6 +1227,30 @@ export default function Dashboard() {
               competitor surfaces List/Magazine/Cards + themes in the toolbar. */}
           <LayoutSwitcher layout={layout} theme={theme} density={density} setLayout={setLayout} setTheme={setTheme} setDensity={setDensity} />
 
+          {/* Text size (parity: Inoreader text-size controls). Cycles the root
+              font size; Tailwind v4 rem utilities scale with it. */}
+          <button
+            onClick={cycleTextScale}
+            title={`Reading text size: ${textScaleLabel} — click to cycle (Compact → Normal → Large → XL)`}
+            aria-label={`Reading text size: ${textScaleLabel}`}
+            className="px-2.5 py-1.5 text-xs font-semibold rounded border transition bg-slate-800 text-slate-300 border-slate-700 hover:text-white"
+          >
+            <span>A↕ {textScaleLabel}</span>
+          </button>
+
+          {/* Auto-mark-read policy (parity: Feedly auto-read posture). Default
+              OFF — opening a topic never changes read state until opted in. */}
+          <button
+            onClick={() => setAutoMarkRead(!autoMarkRead)}
+            title={autoMarkRead
+              ? "Auto-mark on open is ON: opening a topic marks it read. Click to turn off."
+              : "Auto-mark on open is OFF: opening a topic leaves read state untouched. Click to mark opened topics read automatically."}
+            aria-pressed={autoMarkRead}
+            className={`px-2.5 py-1.5 text-xs font-semibold rounded border transition ${autoMarkRead ? "bg-cyan-900/60 text-cyan-300 border-cyan-700" : "bg-slate-800 text-slate-300 border-slate-700 hover:text-white"}`}
+          >
+            <span>{autoMarkRead ? "✓ Auto-read on" : "Auto-read off"}</span>
+          </button>
+
           {/* OLED Contrast Switch */}
           <button
             onClick={() => setOledMode(!oledMode)}
@@ -1238,6 +1366,20 @@ export default function Dashboard() {
           showOnlyBookmarks={showOnlyBookmarks}
           setShowOnlyBookmarks={setShowOnlyBookmarks}
           onManageFeeds={() => setShowFeedsModal(true)}
+          readIds={readIds}
+          recentHistory={recentHistory}
+          boards={deriveBoards(bookmarkAnnotations)}
+          activeBoard={activeBookmarkTagFilter}
+          onSelectBoard={(name) => {
+            // Boards filter the reading list by tag (one board = one tag).
+            // Selecting always enters the bookmarks view; re-clicking the
+            // active board clears the tag but stays in the reading list.
+            setShowOnlyBookmarks(true);
+            setShowArchive(false);
+            setActiveBookmarkTagFilter(activeBookmarkTagFilter === name ? null : name);
+          }}
+          showArchive={showArchive}
+          setShowArchive={setShowArchive}
         />
         <div className="flex-1 min-w-0">
 
@@ -1374,6 +1516,42 @@ export default function Dashboard() {
             >
               <span>✓ Mark all read</span>
             </button>
+            {/* Mark-older-than sweep (parity: Inoreader mark-all-as-read
+                older-than menu). Marks topics older than N days read —
+                newest stamp (last_updated, else first_seen) decides. */}
+            <select
+              value={olderThanDays}
+              onChange={(e) => setOlderThanDays(e.target.value)}
+              title="Age window for the older-than sweep: topics older than this are marked read"
+              aria-label="Age window in days for the older-than sweep"
+              className="px-2 py-1.5 rounded-lg text-xs font-semibold bg-slate-950 border border-slate-800 text-slate-300 focus:outline-none focus:border-cyan-500 transition"
+            >
+              <option value="3">Older than 3d</option>
+              <option value="7">Older than 7d</option>
+              <option value="30">Older than 30d</option>
+            </select>
+            <button
+              onClick={() => {
+                const days = Number.parseInt(olderThanDays, 10) || 7;
+                const ids = topics
+                  .filter((t) => !readIds.includes(t.id) && isOlderThanDays(t.first_seen, t.last_updated, days))
+                  .map((t) => t.id);
+                if (ids.length === 0) {
+                  setLiveAlert(`Nothing older than ${days}d left unread`);
+                  setTimeout(() => setLiveAlert(null), 2000);
+                  return;
+                }
+                if (confirm(`Mark ${ids.length} topic(s) older than ${days} day(s) as read?`)) {
+                  markReadMany(ids);
+                  setLiveAlert(`Marked ${ids.length} older topics as read`);
+                  setTimeout(() => setLiveAlert(null), 2000);
+                }
+              }}
+              title="Mark every loaded topic older than the selected window as read (bulk triage for stale clusters)"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold transition whitespace-nowrap border bg-slate-800/80 text-slate-300 border-slate-700 hover:bg-slate-800"
+            >
+              <span>✓ Mark older read</span>
+            </button>
             {categories.map((cat) => (
               <button
                 title={`Filter the stream to ${cat} stories`}
@@ -1447,6 +1625,23 @@ export default function Dashboard() {
                   {totalTopics} total
                 </span>
               </h2>
+              {/* Continue reading (parity: Inoreader continue-reading /
+                  reading progress) — one click back to the last-opened
+                  topic. Hidden while that topic is already open. */}
+              {recentHistory.length > 0 && recentHistory[0].id !== selectedTopicId && (
+                <button
+                  onClick={() => setSelectedTopicId(recentHistory[0].id)}
+                  title={`Resume where you left off: ${recentHistory[0].title}`}
+                  className="px-2 py-0.5 bg-cyan-950/60 text-cyan-300 border border-cyan-800/60 rounded-full hover:bg-cyan-900/60 transition flex items-center space-x-1 text-[11px] font-semibold max-w-xs"
+                >
+                  <span>▶ Continue:</span>
+                  <span className="truncate">
+                    {recentHistory[0].title.length > 42
+                      ? `${recentHistory[0].title.slice(0, 42)}…`
+                      : recentHistory[0].title}
+                  </span>
+                </button>
+              )}
 
               {topics.length > 0 && (
                 <div className="flex items-center space-x-1.5 text-[11px]">
@@ -1518,12 +1713,14 @@ export default function Dashboard() {
                     }
                     return true;
                   })
-                : topics
+                : visibleTopics
               ).length === 0 ? (
             <div className="text-center py-12 border border-dashed border-slate-800 rounded-xl text-slate-500 text-sm">
-              {showOnlyBookmarks
-                ? `No bookmarked topics found matching current filters (${activeCategory}${activeBookmarkTagFilter ? `, #${activeBookmarkTagFilter}` : ""}). Bookmark topics to read offline anytime!`
-                : "No matching topic clusters found. Try hitting ⚡ Sync Ingestion."}
+              {showArchive
+                ? "Archive is empty — nothing marked read yet. Press M on a topic to file it here."
+                : showOnlyBookmarks
+                  ? `No bookmarked topics found matching current filters (${activeCategory}${activeBookmarkTagFilter ? `, #${activeBookmarkTagFilter}` : ""}). Bookmark topics to read offline anytime!`
+                  : "No matching topic clusters found. Try hitting ⚡ Sync Ingestion."}
             </div>
           ) : (
             <div
@@ -1610,6 +1807,16 @@ export default function Dashboard() {
                           </button>
                           <span className="text-[11px] text-slate-500">
                             {t.article_count} {t.article_count === 1 ? "source" : "sources"}
+                          </span>
+                          {/* Reading time (parity: Inoreader estimated reading
+                              time) — cluster summary plus an assumed word
+                              budget per correlated article; labeled estimated
+                              because cards carry no full text. */}
+                          <span
+                            className="text-[11px] text-slate-500"
+                            title={`Estimated reading time for this cluster: ~${estimateReadingMinutes(t.summary, t.article_count)} minute(s) at 200 words per minute`}
+                          >
+                            ⏱ ~{estimateReadingMinutes(t.summary, t.article_count)} min
                           </span>
                         </div>
                       </div>
@@ -1928,21 +2135,50 @@ export default function Dashboard() {
                   </div>
                 )}
 
-                {/* Sources List */}
+                {/* Sources List (parity: per-feed scoping inside the deep-dive) */}
                 <div className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase text-slate-400 tracking-wider">
-                    Correlated Source Articles ({
-                      selectedEntityFilter
-                        ? topicDetail.articles.filter((a) => a.title.toLowerCase().includes(selectedEntityFilter.toLowerCase())).length
-                        : topicDetail.articles.length
-                    })
-                    {selectedEntityFilter && <span className="text-cyan-400 font-normal lowercase ml-1.5">(mentioning {selectedEntityFilter})</span>}
-                  </h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase text-slate-400 tracking-wider">
+                      Correlated Source Articles ({
+                        topicDetail.articles.filter((a) => {
+                          if (selectedEntityFilter && !a.title.toLowerCase().includes(selectedEntityFilter.toLowerCase())) return false;
+                          if (selectedArticleSourceFilter && (a.source_name || "Unknown source") !== selectedArticleSourceFilter) return false;
+                          return true;
+                        }).length
+                      })
+                      {selectedEntityFilter && <span className="text-cyan-400 font-normal lowercase ml-1.5">(mentioning {selectedEntityFilter})</span>}
+                      {selectedArticleSourceFilter && <span className="text-cyan-400 font-normal lowercase ml-1.5">(from {selectedArticleSourceFilter})</span>}
+                    </h4>
+                    {Array.from(new Set(topicDetail.articles.map((a) => a.source_name || "Unknown source"))).length > 1 && (
+                      <select
+                        value={selectedArticleSourceFilter || "all"}
+                        onChange={(e) => setSelectedArticleSourceFilter(e.target.value === "all" ? null : e.target.value)}
+                        title="Show correlated articles from one source only, or all sources"
+                        className="px-1.5 py-0.5 bg-slate-800 text-slate-300 text-[10px] rounded border border-slate-700 focus:outline-none shrink-0"
+                      >
+                        <option value="all">All sources</option>
+                        {Array.from(new Set(topicDetail.articles.map((a) => a.source_name || "Unknown source"))).sort((x, y) => x.localeCompare(y)).map((name) => (
+                          <option key={name} value={name}>{name}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                  {(selectedEntityFilter || selectedArticleSourceFilter) && (
+                    <button
+                      title="Remove the active article filters and show every correlated article"
+                      type="button"
+                      onClick={() => { setSelectedEntityFilter(null); setSelectedArticleSourceFilter(null); }}
+                      className="text-[10px] text-cyan-400 hover:text-cyan-300 transition"
+                    >
+                      Clear article filters ✕
+                    </button>
+                  )}
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {topicDetail.articles
                       .filter((art) => {
-                        if (!selectedEntityFilter) return true;
-                        return art.title.toLowerCase().includes(selectedEntityFilter.toLowerCase());
+                        if (selectedEntityFilter && !art.title.toLowerCase().includes(selectedEntityFilter.toLowerCase())) return false;
+                        if (selectedArticleSourceFilter && (art.source_name || "Unknown source") !== selectedArticleSourceFilter) return false;
+                        return true;
                       })
                       .map((art) => (
                       <div key={art.id} className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-xs flex justify-between items-center">
@@ -2535,6 +2771,18 @@ export default function Dashboard() {
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-slate-300">Mark focused / open topic read / unread (toggle)</span>
                 <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">m</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Edit note / tags on focused / open bookmark</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-amber-400 font-mono">t</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Open full original article (open topic)</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">w</kbd>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-slate-300">Translate open topic&apos;s article</span>
+                <kbd className="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-cyan-400 font-mono">q</kbd>
               </div>
               <div className="flex items-center justify-between py-1.5">
                 <span className="text-slate-300">Sync feeds &amp; refresh the grid</span>

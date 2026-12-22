@@ -57,6 +57,18 @@ export interface ParitySidebarProps {
   showOnlyBookmarks: boolean;
   setShowOnlyBookmarks: (_v: boolean) => void;
   onManageFeeds: () => void;
+  /** Read id set (drives the Archive badge; the list itself stays server-side). */
+  readIds: number[];
+  /** Device-local open history, most-recent-first (Recently Read rail). */
+  recentHistory: Array<{ id: number; title: string }>;
+  /** Tag collections derived from bookmark annotations (Boards rail). */
+  boards: Array<{ name: string; count: number }>;
+  /** Currently selected board (null = every board); mirrors the tag filter. */
+  activeBoard: string | null;
+  onSelectBoard: (_name: string | null) => void;
+  /** Archive view: the grid shows read topics only (Inoreader Saved/Archive). */
+  showArchive: boolean;
+  setShowArchive: (_v: boolean) => void;
 }
 
 const STORAGE_KEY = "omnifeed_parity_sidebar_collapsed";
@@ -75,6 +87,13 @@ export function ParitySidebar({
   showOnlyBookmarks,
   setShowOnlyBookmarks,
   onManageFeeds,
+  readIds,
+  recentHistory,
+  boards,
+  activeBoard,
+  onSelectBoard,
+  showArchive,
+  setShowArchive,
 }: ParitySidebarProps) {
   // Collapse is remembered across sessions like every competitor's rail.
   // Hydration-safe: expanded on first paint, restored after mount. A lazy
@@ -194,11 +213,12 @@ export function ParitySidebar({
             setActiveCategory("All");
             setShowOnlyBookmarks(false);
             setActiveSourceId(null);
+            setShowArchive(false);
           }}
           title="Front-page view: all clustered topics, newest first"
-          aria-current={!showOnlyBookmarks && activeCategory === "All"}
+          aria-current={!showOnlyBookmarks && !showArchive && activeCategory === "All"}
           className={`${rowBase} ${
-            !showOnlyBookmarks && activeCategory === "All"
+            !showOnlyBookmarks && !showArchive && activeCategory === "All"
               ? "bg-slate-800 text-white font-semibold"
               : "text-slate-300 hover:bg-slate-900 hover:text-white"
           }`}
@@ -210,11 +230,14 @@ export function ParitySidebar({
         </button>
 
         <button
-          onClick={() => setShowOnlyBookmarks(!showOnlyBookmarks)}
+          onClick={() => {
+            setShowOnlyBookmarks(!showOnlyBookmarks);
+            setShowArchive(false);
+          }}
           title="Articles and topics you saved to read later"
-          aria-current={showOnlyBookmarks}
+          aria-current={showOnlyBookmarks && !showArchive}
           className={`${rowBase} ${
-            showOnlyBookmarks
+            showOnlyBookmarks && !showArchive
               ? "bg-slate-800 text-white font-semibold"
               : "text-slate-300 hover:bg-slate-900 hover:text-white"
           }`}
@@ -232,6 +255,61 @@ export function ParitySidebar({
             </span>
           )}
         </button>
+
+        {/* Archive (parity: Inoreader Saved/Archive + Reeder smart feeds).
+            Read-side counterpart of the unread triage filter: the grid shows
+            read topics only. Takes precedence over the unread toggle (the two
+            are mutually exclusive views). */}
+        <button
+          onClick={() => {
+            setShowArchive(!showArchive);
+            setShowOnlyBookmarks(false);
+            setActiveSourceId(null);
+          }}
+          title={`Already-read topics, newest first (${readIds.length} marked read) — the archive counterpart of the unread filter`}
+          aria-current={showArchive}
+          className={`${rowBase} ${
+            showArchive
+              ? "bg-slate-800 text-white font-semibold"
+              : "text-slate-300 hover:bg-slate-900 hover:text-white"
+          }`}
+        >
+          <span className="flex items-center gap-2 truncate">
+            <span>🗄️</span>
+            {!collapsed && <span>Archive</span>}
+          </span>
+          {!collapsed && readIds.length > 0 && (
+            <span
+              className="text-[10px] bg-slate-800 text-slate-300 border border-slate-700 px-1.5 py-0.2 rounded-full font-bold"
+              title={`${readIds.length} topics marked read`}
+            >
+              {readIds.length}
+            </span>
+          )}
+        </button>
+
+        {/* Recently Read (parity: Feedly Recently Read / Reeder history).
+            Device-local open history, most-recent-first — one click reopens.
+            Rendered only with room (expanded rail) and non-empty history. */}
+        {!collapsed && recentHistory.length > 0 && (
+          <div className="pt-1">
+            <div className="px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-slate-600">
+              Recently Read
+            </div>
+            <div className="space-y-0.5">
+              {recentHistory.slice(0, 8).map((entry) => (
+                <button
+                  key={entry.id}
+                  onClick={() => onOpenTopic(entry.id)}
+                  title={`Reopen: ${entry.title}`}
+                  className={`${rowBase} text-slate-400 hover:bg-slate-900 hover:text-slate-200`}
+                >
+                  <span className="truncate">🕘 {entry.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Folders (competitor term) = our category domains, click-to-filter */}
@@ -246,10 +324,11 @@ export function ParitySidebar({
                 setActiveCategory("All");
                 setShowOnlyBookmarks(false);
                 setActiveSourceId(null);
+                setShowArchive(false);
               }}
               title={`Show topics from every folder${allUnread !== null ? ` (${allUnread} unread of ${totalCount})` : ""}`}
               className={`${rowBase} ${
-                activeCategory === "All" && !showOnlyBookmarks
+                activeCategory === "All" && !showOnlyBookmarks && !showArchive
                   ? "text-cyan-300 font-semibold"
                   : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
               }`}
@@ -289,10 +368,11 @@ export function ParitySidebar({
                         setActiveCategory(category);
                         setShowOnlyBookmarks(false);
                         setActiveSourceId(null);
+                        setShowArchive(false);
                       }}
                       title={`Filter the topic grid to the ${category} folder${unread !== null ? ` (${unread} unread of ${count})` : ""}`}
                       className={`flex-1 ${rowBase} ${
-                        activeCategory === category && !showOnlyBookmarks
+                        activeCategory === category && !showOnlyBookmarks && !showArchive
                           ? "text-cyan-300 font-semibold"
                           : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
                       }`}
@@ -324,6 +404,7 @@ export function ParitySidebar({
                           setActiveCategory(category);
                           setShowOnlyBookmarks(false);
                           setActiveSourceId(null);
+                          setShowArchive(false);
                         }}
                         title={`Show all ${count} topics in ${category}`}
                         className="w-full text-left px-2 py-1 rounded text-[11px] text-cyan-500 hover:bg-slate-900 transition"
@@ -335,6 +416,49 @@ export function ParitySidebar({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Boards (parity: Feedly Boards / Inoreader tags library). Boards ARE
+          the tag library: every bookmark tag is a board, and one bookmarked
+          topic lives in as many boards as it has tags (multi-membership by
+          construction — categories stay single). Clicking a board shows the
+          reading list filtered to that tag; clicking again clears it. */}
+      {!collapsed && (
+        <div className="px-2 pb-2">
+          <div
+            className="px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-slate-600"
+            title="Curated collections: every bookmark tag is a board, and one bookmark can live in many boards at once"
+          >
+            Boards
+          </div>
+          <div className="space-y-0.5">
+            {boards.length === 0 ? (
+              <div
+                className="px-2.5 py-1 text-[10px] text-slate-600 italic"
+                title="Bookmark a topic and add tags to start a board"
+              >
+                No boards yet — tag a bookmark to start one
+              </div>
+            ) : (
+              boards.map((board) => (
+                <button
+                  key={board.name}
+                  onClick={() => onSelectBoard(activeBoard === board.name ? null : board.name)}
+                  aria-current={activeBoard === board.name}
+                  title={`${board.count} bookmarked topic(s) in the ${board.name} board — click to filter, click again to clear`}
+                  className={`${rowBase} ${
+                    activeBoard === board.name
+                      ? "text-amber-300 font-semibold"
+                      : "text-slate-400 hover:bg-slate-900 hover:text-slate-200"
+                  }`}
+                >
+                  <span className="truncate">📌 {board.name}</span>
+                  <span className="text-[10px] font-mono text-slate-500">{board.count}</span>
+                </button>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -366,6 +490,7 @@ export function ParitySidebar({
                   setActiveSourceId(activeSourceId === s.id ? null : s.id);
                   setActiveCategory("All");
                   setShowOnlyBookmarks(false);
+                  setShowArchive(false);
                 }}
                 aria-current={activeSourceId === s.id}
                 title={`${s.name} - ${s.article_count ?? 0} article(s) ingested. Click to show only topics carrying this feed's articles; click again to clear.`}
